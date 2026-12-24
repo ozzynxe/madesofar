@@ -1,3 +1,4 @@
+import { homePreview, isHome } from "./public/preview.mjs";
 import { creations, ready } from "./creations.mjs";
 import { sources } from "./source.mjs";
 import { collaboration } from "./collaboration.mjs";
@@ -326,10 +327,11 @@ export const server = createServer(async (req, res) => {
       const mime = types[file.split(".").pop()];
       if (!mime) return send({}, 404);
       const data = await readFile(file);
+      const ancestors = req.url === homePreview ? "'self'" : "'none'";
       res.writeHead(200, {
         "Content-Type": mime,
         "Content-Security-Policy":
-          "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'none'",
+          `default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors ${ancestors}; base-uri 'none'`,
       });
       return res.end(data);
     }
@@ -645,6 +647,7 @@ export const server = createServer(async (req, res) => {
       const project = JSON.parse(row.data);
       project.url = project.demoInfo?.url || project.url;
       if (!project.url || project.demo) return send({}, 400);
+      if (isHome(project.url, base)) return send({ mode: "live" });
       const key = JSON.stringify([base, project.url, !!project.cover]);
       const cached = previewCache.get(key);
       if (cached?.expires > Date.now()) return send(cached.result);

@@ -1,3 +1,4 @@
+import { fillMetadata, homePreview, isHome } from "./preview.mjs";
 import { extras, extraValues, creationSections } from "./creation.js";
 import { ranker } from "./discovery.mjs";
 import {
@@ -466,6 +467,8 @@ function paint() {
 }
 function detail(p) {
   const demoUrl = p.demoInfo?.url || p.url;
+  const home = !p.demo && isHome(demoUrl, location.origin);
+  const canPreview = home ? window === window.top : demoUrl.startsWith("https:");
   const hasBoard = !!(
     p.collaboration &&
     (p.mine ||
@@ -478,7 +481,7 @@ function detail(p) {
  ${p.sample ? "" : `<section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${sourceBadges(p, e)}</section>`}
  <div class="details"><div><div class="preview">${preview(p)}${save(p)}</div>
  <div id="play"></div><div id="live"></div>
- ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || demoUrl.startsWith("https:") ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>External site · ${e(new URL(demoUrl).hostname)}</aside>`}</div>
+ ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${home ? "Live VibeRepo · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
  <section class="panel"><div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>${e(p.sample ? p.question || "What do you think of this project?" : "Comments here are visible to everyone with the link.")}</p>
  ${p.mine ? '<div id="insights"></div>' : ""}
  <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>
@@ -537,7 +540,7 @@ function detail(p) {
       );
     const cleanup = dispose;
     const stop = testing(
-      { ...p, url: demoUrl },
+      { ...p, url: demoUrl, inlinePreview: home && canPreview },
       {
         signed: !!community.me,
         post,
@@ -553,7 +556,7 @@ function detail(p) {
       cleanup();
     };
   }
-  if (!p.sample && !p.demo && demoUrl.startsWith("https:")) preparePreview(p);
+  if (!p.sample && !p.demo && !home && canPreview) preparePreview(p);
 }
 function insights(p) {
   const box = $("#insights");
@@ -619,6 +622,7 @@ async function preparePreview(p) {
 }
 function livePreview(p) {
   p = { ...p, url: p.demoInfo?.url || p.url };
+  const home = !p.demo && isHome(p.url, location.origin);
   const box = $("#live"),
     shown = !!box.firstChild;
   $(".details .preview").hidden = !shown;
@@ -630,12 +634,15 @@ function livePreview(p) {
     : '<div class="previewbar">' +
       (p.demo ? "Sandboxed HTML demo" : e(new URL(p.url).hostname)) +
       btn("reset", i("rotate-ccw") + "Reload") +
-      '</div><iframe title="Live app" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="' +
-      (p.demo ? "/demo/" + p.id : e(p.url)) +
+      '</div><iframe title="Live app" referrerpolicy="no-referrer" ' +
+      (home ? "" : 'sandbox="allow-scripts" credentialless ') +
+      'src="' + (home ? homePreview : p.demo ? "/demo/" + p.id : e(p.url)) +
       '"></iframe><aside>' +
       (p.demo
         ? "Use sample data only. Reload to reset the demo."
-        : "Live external site. Use sample data only. If embedding is blocked, choose Open app.") +
+        : home
+          ? "You’re using the live site. Close the preview to return to feedback."
+          : "Live external site. Use sample data only. If embedding is blocked, choose Open app.") +
       "</aside>";
 }
 function editor(p = {}) {
@@ -827,22 +834,10 @@ function editor(p = {}) {
     }
     lock(true);
     status.textContent = "Capturing page…";
-    const origTitle = f.elements.title.value,
-      origDesc = f.elements.description.value;
     try {
       const result = await post("capture", { url: f.elements.url.value });
       if (!f.isConnected || !modal.open) return;
-      const hostname = new URL(f.elements.url.value).hostname
-        .replace(/^www\./, "")
-        .split(".")[0];
-      if (
-        result.title &&
-        origTitle.toLowerCase() === hostname &&
-        origTitle === f.elements.title.value
-      )
-        f.elements.title.value = result.title;
-      if (!origDesc && !f.elements.description.value)
-        f.elements.description.value = result.description;
+      fillMetadata(f.elements, result);
       cover = result.cover;
       refreshCover();
       status.textContent = "Review your cover and details before publishing.";

@@ -44,7 +44,7 @@ Natural-language search uses shared local ranking and synonym groups in the brow
 
 ## Previews
 
-Before showing Live preview, VibeRepo checks framing headers on the final HTTPS response after redirects. When embedding is blocked, it offers a new tab and tries to capture a screenshot if the creator has no cover. Results are cached in memory for five minutes. Live preview embeds the creator's HTTPS site in a restricted frame. This contacts a real site. Changes may affect production. Some sites block frames or require storage, cookies, forms or other unsupported capabilities. Open app visits the original site.
+Before showing Live preview, VibeRepo checks framing headers on the final HTTPS response after redirects. When embedding is blocked, it offers a new tab and tries to capture a screenshot if the creator has no cover. Results are cached in memory for five minutes. External HTTPS sites run in a restricted frame. The exact VibeRepo homepage uses a dedicated same-origin preview that shares the visitor’s live session. Other sites cannot frame it. Generating a cover fills empty title and description fields only. This contacts a real site. Changes may affect production. Some sites block frames or require storage, cookies, forms or other unsupported capabilities. Open app visits the original site.
 
 For a reproducible interactive demo, add one HTML file with inline scripts, styles and sample data up to 400 KB. Inline assets as data URLs. The sandbox has an opaque origin and restricts external resources, forms and requests. Reload resets the frame. Never include secrets. This is browser isolation, not a VM, a complete network boundary or CPU isolation. Only use trusted demos during local development.
 

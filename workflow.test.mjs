@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fillMetadata, homePreview, isHome } from "./public/preview.mjs";
 import { publicAddress } from "./capture.mjs";
 import { once } from "node:events";
 test("capture rejects private and non-HTTPS destinations", async () => {
@@ -57,6 +58,13 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
       method: data ? "POST" : "GET",
       body: JSON.stringify(data),
     });
+  for (const path of ["/", "/share", "/?preview=home&extra=1", homePreview]) {
+    const res = await request(path);
+    assert.equal(res.status, 200);
+    assert.ok(res.headers.get("content-security-policy").includes(
+      path === homePreview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    ));
+  }
   const session = (r) => r.headers.get("set-cookie").split(";")[0];
   const guest = session(await request("/session"));
   const publish = {
@@ -865,4 +873,23 @@ test("natural-language search combines readiness, licensing and related terms", 
   assert.ok(rank(match) > 0);
   assert.equal(rank({ ...match, source: null }), 0);
   assert.equal(rank({ ...match, title: "Photo editing" }), 0);
+});
+
+test("only the exact homepage gets the first-party preview", () => {
+  const origin = "https://example.org";
+  assert.ok(isHome(origin + "/", origin));
+  for (const suffix of [".invalid/", "@other.org/", "/share", "/?next=x", "/#share"]) {
+    assert.equal(isHome(origin + suffix, origin), false);
+  }
+});
+
+test("capture fills blanks and respects the latest title and description", () => {
+  const fields = { title: { value: "VibeRepo" }, description: { value: "" } };
+  fillMetadata(fields, { title: "Explore · VibeRepo", description: "First" });
+  assert.equal(fields.title.value, "VibeRepo");
+  assert.equal(fields.description.value, "First");
+  fields.title.value = "";
+  fillMetadata(fields, { title: "New title", description: "Second" });
+  assert.equal(fields.title.value, "New title");
+  assert.equal(fields.description.value, "First");
 });
