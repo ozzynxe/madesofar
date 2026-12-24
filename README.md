@@ -1,0 +1,77 @@
+# VibeRepo
+
+[VibeRepo](https://viberepo.linclaw-labs.com) helps people test apps, give feedback and remix open projects with their coding agents. This repository is available under the [MIT License](LICENSE). Keep the copyright and license notice in your remix.
+
+## Run your own copy
+
+Use Node 22.21 or newer. The local demo includes sample projects and works without API keys. Desktop Chrome is optional for generating screenshots.
+
+    npm ci
+    npm start
+
+Open http://127.0.0.1:3000. Use the same browser and hostname to retain local ownership. Back up vibe.sqlite before moving the app. Tests use an in-memory database on port 31769 and simulate external providers.
+
+    npm test
+    npm run share -- https://example.com --question 'Is the first step clear?' --print
+
+## Publishing
+
+Share project accepts a URL. Generate preview visits a public HTTPS page using Chrome, extracts its title and description or visible text, and takes a screenshot. Network restrictions, login screens, dynamic content or bot checks can interfere. Review the draft and use a manual cover if needed. Avoid sensitive URLs and material. Published links only work on this machine while the server is local.
+
+## Agent sharing
+
+The CLI opens an unlisted draft on https://viberepo.linclaw-labs.com by default. Pass --local for the local server. Use /share for the form, /agents for access settings and /agents.md for the browser workflow, REST API and retry instructions. The public guide lives in [public/agents.md](public/agents.md).
+
+API keys are shown once and stored as hashes. Keep them out of source control. Keys can act across projects subject to account roles and the permissions you grant. Use a separate key per agent, limit credit spending, and revoke unused keys. The feedback permission includes private notes. The summary permission sends only public comment text and categories to OpenAI.
+
+ Omit --print on Mac/Linux to open it. Codex and Claude Code project skills live in .agents/skills and .claude/skills. Start the agent in this checkout to discover them. The creator reviews and publishes the draft in VibeRepo.
+
+## Source and reuse
+
+In Share project or Edit project, choose a creation type, paste the public GitHub repository URL, check it and confirm the link. You must be signed in to connect a repository. The CLI accepts --kind and --repository for drafts. GitHub lookups read the public default branch commit and license at that revision without credentials. A supported SPDX identifier and license file enable the Open source badge. Remixable is a separate invitation. Both checks are informational. The connection is a publisher declaration, not a verification of ownership.
+
+Source versions remain pinned until the creator checks for updates and saves. Lookups are cached for one minute and accepted for 30 minutes. The shared lookup allowance is 28 per hour, with eight per account. A moved or removed repository may require relinking. Every public non-sample creation has a manifest at /api/v1/projects/{id}/manifest. See [agent instructions](public/agents.md) for retrieval and discovery.
+
+## Remix workflow
+
+Use Remix on a public remixable creation. Describe a goal, copy instructions to a coding agent, then follow the attributed draft URL to publish your version. The CLI also accepts --from, --revision and --changes together. The original identity, source revision and license are captured from the public listing. Public remixes and credited components appear on the detail page. Parent attribution is fixed, including after the original is removed. Only public descendants appear on the original. Publishing changes to code and hosting a new version are separate from recording it on VibeRepo.
+
+More options includes a dedicated external demo, access requirements, example data, visitor instructions and a structured development guide. Agent ready means the guide has a stack and instructions to install, start and test a linked source project. No build is executed. Do not include secrets.
+
+In production the web service checks one eligible public HTML demo per minute, oldest first, with a six-hour minimum interval for scheduled rechecks. Checks follow the same public HTTPS and redirect restrictions as previews. Owners receive one notice after two failed checks until recovery. This checks page reachability only. Creator statements about login or sample data are displayed separately.
+
+Natural-language search uses shared local ranking and synonym groups in the browser and the public catalog. Try the q parameter on /api/v1/creations. See [the agent guide](public/agents.md) for request examples.
+
+## Previews
+
+Before showing Live preview, VibeRepo checks framing headers on the final HTTPS response after redirects. When embedding is blocked, it offers a new tab and tries to capture a screenshot if the creator has no cover. Results are cached in memory for five minutes. Live preview embeds the creator's HTTPS site in a restricted frame. This contacts a real site. Changes may affect production. Some sites block frames or require storage, cookies, forms or other unsupported capabilities. Open app visits the original site.
+
+For a reproducible interactive demo, add one HTML file with inline scripts, styles and sample data up to 400 KB. Inline assets as data URLs. The sandbox has an opaque origin and restricts external resources, forms and requests. Reload resets the frame. Never include secrets. This is browser isolation, not a VM, a complete network boundary or CPU isolation. Only use trusted demos during local development.
+
+## Optional services
+
+Copy .env.example to .env and restart after changes. Existing environment variables take precedence.
+
+- Create a [GitHub OAuth app](https://github.com/settings/developers) with homepage http://127.0.0.1:3000 and callback http://127.0.0.1:3000/auth/callback. Configure GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET. Use Profile → Continue with GitHub in the browser holding your projects. First sign-in transfers local ownership to that account. The profile name remains an editable display label.
+- OPENAI_API_KEY enables Summarize feedback for owners. Clicking the button or calling the authorized summary endpoint sends the latest 50 messages and category labels, without separate author fields, to the Responses API. Messages may contain personal data. API charges may apply. OPENAI_MODEL overrides the default.
+- Keep the local development server bound to loopback. Before public deployment separate the capture worker and user demos from the application origin and infrastructure, add rate and spend limits, moderation, secure production cookies, HTTPS, and a privacy notice.
+
+## Guided tests
+
+Use the feedback question to describe one task, such as “Draft a sample agreement and find where to edit its end date.” On a published showcase, Start test opens a private report form. Desktop browsers with Document Picture-in-Picture support can float it above the app. In other browsers, switch back to the original tab. Standalone demos can be tested alongside the form.
+
+Notes and outcomes are self-reported. Elapsed time is wall time since Start test, including breaks. No remote page inspection or session recording takes place. Text drafts stay in the current tab's session storage until submission or discard. Screenshot attachments stay in memory until submitted and can be marked with one pin. Only attach redacted sample data. The creator can refresh Private reports to review completed submissions. Public comments and the AI comment summary exclude these reports. VibeRepo stores submitted reports in the local database until project deletion.
+
+## Community
+
+GitHub sign-in creates a public profile at /@username with three starter credits. The profile includes public builds and aggregate exchange ratings. Reports, credit balances and notices stay private. The bell checks for new activity every 45 seconds while the page is visible.
+
+At /exchange, each requested test reserves one credit on a public build with a task. Cancel remaining requests, remove the task or unlist the project to recover unused credits. A different signed-in user can submit one exchange report per project. Marking it helpful pays the tester one credit. Deleting a project pays outstanding unrated testers and removes its reviews. Ordinary feedback stays available without credits or sign-in.
+
+Explore includes Trending, Fresh builds, Needs testers, Recently improved and Following. Recently improved tracks edits to a listing or its demo. It cannot detect external deployments.
+
+## Collaboration
+
+Open a signed-in creator’s public project and select Collaboration → Open to collaboration → Post opportunity. Include a role, goal and acceptance criteria. Discover open tasks under Explore → Collaborate. A contributor applies, the owner approves one person and the contributor submits a hosted preview. Request changes to keep the revision history, or accept to credit the contributor on the project and profile. Approval never grants repository permissions. Preview links are external and remain under the contributor’s control.
+
+Pausing stops new applications while active work continues. Unlisting hides the board and suspends the workflow until republication. Deleting a project removes its board and attribution. Private applications are visible to the creator and their individual applicant. Only the assigned contributor and creator see previews and reviews, including through their authorized agents. The API and public brief format are documented in [public/agents.md](public/agents.md).

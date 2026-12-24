@@ -1,0 +1,247 @@
+import { call, listen } from "./bridge.mjs";
+const { ASSET_SOCKET, RENDER_SOCKET } = process.env;
+let allowance = 0,
+  deadline = 0,
+  remaining = 0;
+if (RENDER_SOCKET)
+  listen("/bridge/assets.sock", async (url) => {
+    if (!busy || --allowance < 0 || Date.now() > deadline || remaining <= 0)
+      throw Error();
+    const file = await asset(url, AbortSignal.timeout(6000));
+    remaining -= file.body.length;
+    if (remaining < 0) throw Error();
+    return file;
+  });
+import { chromium } from "playwright-core";
+import { lookup } from "node:dns/promises";
+import { request } from "node:https";
+import ipaddr from "ipaddr.js";
+
+export async function publicAddress(url) {
+  const u = new URL(url);
+  if (
+    u.protocol !== "https:" ||
+    u.port ||
+    u.username ||
+    u.password ||
+    u.hostname.startsWith("[")
+  )
+    throw Error();
+  const { address } = await lookup(u.hostname, { family: 4 });
+  if (ipaddr.parse(address).range() !== "unicast") throw Error();
+  return address;
+}
+// Resolve each redirect and asset independently, pin the vetted address and
+// never forward page cookies or browser headers to the upstream server.
+async function asset(url, signal) {
+  if (ASSET_SOCKET) return call(ASSET_SOCKET, url, 8000);
+  const address = await publicAddress(url);
+  return new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      {
+        signal,
+        agent: false,
+        family: 4,
+        lookup: (_, opts, cb) => cb(null, address, 4),
+        headers: {
+          "user-agent": "Mozilla/5.0 (compatible; VibeRepoPreview/1.0)",
+        },
+      },
+      (res) => {
+        const chunks = [];
+        let size = 0;
+        res.on("error", reject);
+        res.on("data", (chunk) => {
+          if ((size += chunk.length) > 4_000_000)
+            return res.destroy(Error("size"));
+          chunks.push(chunk);
+        });
+        res.on("end", () => {
+          const headers = {};
+          for (const k of [
+            "content-type",
+            "location",
+            "access-control-allow-origin",
+            "content-security-policy",
+            "x-frame-options",
+          ])
+            if (res.headers[k]) headers[k] = res.headers[k];
+          resolve({
+            status: res.statusCode,
+            headers,
+            body: Buffer.concat(chunks),
+          });
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+export function frameAllowed(headers, origin) {
+  const policies = (headers["content-security-policy"] || "").split(",");
+  let explicit = false;
+  for (const policy of policies) {
+    const rule = policy
+      .split(";")
+      .map((d) => d.trim().split(/\s+/))
+      .find(([k]) => k.toLowerCase() === "frame-ancestors");
+    if (!rule) continue;
+    explicit = true;
+    if (
+      !rule
+        .slice(1)
+        .some(
+          (source) =>
+            source === "*" ||
+            source === origin ||
+            source === new URL(origin).protocol,
+        )
+    )
+      return false;
+  }
+  return explicit || !headers["x-frame-options"];
+}
+export async function landingPage(
+  url,
+  signal = AbortSignal.timeout(6000),
+  fetchPage = asset,
+) {
+  for (let count = 0; count <= 5; count++) {
+    const file = await fetchPage(url, signal);
+    if (
+      [301, 302, 303, 307, 308].includes(file.status) &&
+      file.headers.location
+    ) {
+      url = new URL(file.headers.location, url).href;
+      continue;
+    }
+    if (
+      file.status < 200 ||
+      file.status >= 300 ||
+      !file.headers["content-type"]?.includes("text/html")
+    )
+      throw Error("Not an HTML page");
+    return { url, file };
+  }
+  throw Error("Too many redirects");
+}
+let busy = false;
+export async function capture(url, landing) {
+  if (busy) throw Error("Busy");
+  busy = true;
+  let browser;
+  try {
+    if (RENDER_SOCKET) {
+      allowance = 92;
+      remaining = 20000000;
+      deadline = Date.now() + 20000;
+      const result = await call(RENDER_SOCKET, url, 23000);
+      if (
+        !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(result.cover) ||
+        result.cover.length > 1500000
+      )
+        throw Error();
+      return {
+        title: String(result.title).slice(0, 70),
+        description: String(result.description).slice(0, 220),
+        cover: result.cover,
+      };
+    }
+    const signal = AbortSignal.timeout(20000);
+    const first = landing || (await landingPage(url, signal));
+    url = first.url;
+    browser = await chromium.launch({
+      ...(ASSET_SOCKET
+        ? { executablePath: "/usr/bin/chromium-headless-shell" }
+        : { channel: "chrome", chromiumSandbox: true }),
+      timeout: 8500,
+      proxy: { server: "http://127.0.0.1:1", bypass: "<-loopback>" },
+      args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+    });
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      serviceWorkers: "block",
+      acceptDownloads: false,
+    });
+    const page = await ctx.newPage();
+    let count = 0,
+      total = 0;
+    await ctx.routeWebSocket("**/*", (ws) => ws.close());
+    await ctx.route("**/*", async (route) => {
+      try {
+        const r = route.request();
+        if (
+          ++count > 85 ||
+          total > 16e6 ||
+          r.method() !== "GET" ||
+          r.frame() !== page.mainFrame() ||
+          ![
+            "document",
+            "image",
+            "stylesheet",
+            "font",
+            "script",
+            "fetch",
+            "xhr",
+          ].includes(r.resourceType())
+        )
+          throw Error();
+        const file =
+          r.isNavigationRequest() && r.url() === url.split("#")[0]
+            ? first.file
+            : await asset(r.url(), signal);
+        total += file.body.length;
+        await route.fulfill(file);
+      } catch {
+        await route.abort().catch(() => {});
+      }
+    });
+    const response = await page.goto(url, {
+      waitUntil: "domcontentloaded",
+      timeout: 12000,
+    });
+    if (
+      !response?.ok() ||
+      !response.headers()["content-type"]?.includes("text/html")
+    )
+      throw Error();
+    await page.waitForTimeout(1250);
+    const info = await page.evaluate(() => {
+      const meta = (k) =>
+        document.querySelector(
+          'meta[name="' + k + '"],meta[property="' + k + '"]',
+        )?.content;
+      return {
+        title:
+          meta("og:title") ||
+          document.title ||
+          document.querySelector("h1")?.innerText,
+        description:
+          meta("description") ||
+          meta("og:description") ||
+          document.querySelector("main p, p")?.innerText ||
+          document.body.innerText,
+      };
+    });
+    const clean = (s, n) =>
+      String(s || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, n);
+    const jpeg = await page.screenshot({
+      type: "jpeg",
+      quality: 78,
+      timeout: 3500,
+    });
+    return {
+      title: clean(info.title, 70),
+      description: clean(info.description, 220),
+      cover: "data:image/jpeg;base64," + jpeg.toString("base64"),
+    };
+  } finally {
+    await browser?.close().catch(() => {});
+    busy = false;
+  }
+}

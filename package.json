@@ -1,0 +1,25 @@
+{
+  "name": "viberepo",
+  "version": "1.0.0",
+  "description": "Test apps, share feedback and remix open projects with coding agents.",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "share": "node share.mjs"
+  },
+  "keywords": [],
+  "author": "ozzynxe",
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "ipaddr.js": "^2.5.0",
+    "lucide-static": "^1.96.0",
+    "playwright-core": "^1.66.1"
+  },
+  "bin": {
+    "viberepo-share": "./share.mjs"
+  },
+  "homepage": "https://viberepo.linclaw-labs.com",
+  "repository": "github:ozzynxe/viberepo"
+}

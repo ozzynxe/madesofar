@@ -1,0 +1,1360 @@
+import { extras, extraValues, creationSections } from "./creation.js";
+import { ranker } from "./discovery.mjs";
+import {
+  sourceEditor,
+  sourcePanel,
+  sourceBadges,
+  typeSelect,
+} from "./source.js";
+import { boardUI } from "./collaboration.js";
+import { agentPage } from "./agents.js";
+import { testing } from "./testing.js";
+import { landscape, waves } from "./art.js";
+const $ = (s) => document.querySelector(s),
+  main = $("main"),
+  modal = $("dialog");
+const e = (s) =>
+  String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const i = (name) => `<i style="--icon:url(/icons/${name}.svg)"></i>`;
+const btn = (a, html, cl = "", label = "") =>
+  `<button data-a="${a}" class="${cl}" ${label ? 'aria-label="' + label + '"' : ""}>${html}</button>`;
+const categories = [
+  "All projects",
+  "Productivity",
+  "Design",
+  "Developer tools",
+  "Music",
+  "Games",
+  "Other",
+];
+const session = await (await fetch("/session")).json();
+let list = [],
+  view = "Explore",
+  category = categories[0],
+  kind = "",
+  query = "",
+  sort = "Default",
+  active,
+  cover = "",
+  timer,
+  dispose = () => {};
+const avatar = (p) =>
+  p.photo
+    ? `<img class="avatar" alt="" referrerpolicy="no-referrer" src="https://avatars.githubusercontent.com/u/${p.photo}?s=180">`
+    : `<span class="avatar">${e(p.name[0])}</span>`;
+let community = { notices: [], following: [] },
+  feed =
+    {
+      "?feed=collaborate": "Collaborate",
+      "?feed=open": "Open source",
+      "?feed=remix": "Remixable",
+    }[location.search] || "Trending";
+const handle = () =>
+  location.pathname.startsWith("/@") ? location.pathname.slice(2) : "";
+const feeds = [
+  "Trending",
+  "Open source",
+  "Remixable",
+  "Fresh builds",
+  "Collaborate",
+  "Needs testers",
+  "Recently improved",
+  "Following",
+];
+async function refresh() {
+  const res = await fetch("/api?community=" + encodeURIComponent(handle()));
+  if (!res.ok) return;
+  community = await res.json();
+  const bell = $(".bell");
+  if (bell) bell.innerHTML = bellIcon();
+}
+function bellIcon() {
+  const count = community.notices?.filter((n) => !n.seen).length;
+  return i("bell") + (count ? "<span>" + count + "</span>" : "");
+}
+function dialog(title, content) {
+  document.body.append($("#toast"));
+  modal.innerHTML =
+    '<div class="row"><h2 id="modalHeading">' +
+    title +
+    "</h2>" +
+    btn("close", i("x"), "", "Close") +
+    "</div>" +
+    content;
+  modal.showModal();
+}
+const byline = (p) =>
+  p.handle
+    ? `<a class="creator" data-a="creator" href="/@${e(p.handle)}">${avatar(p)} @${e(p.handle)}</a>`
+    : avatar(p) + e(p.name);
+const signIn = () =>
+  session.github
+    ? '<a class="primary" href="/auth/github">Continue with GitHub</a>'
+    : "<aside>GitHub sign-in is available on the production site.</aside>";
+function profile() {
+  const p = community.profile;
+  if (!p) {
+    main.innerHTML =
+      "<h2>Creator unavailable</h2>" + btn("Explore", "Explore projects");
+    return;
+  }
+  const projects = list.filter(
+    (x) => x.handle === p.handle && x.visibility === "public",
+  );
+  const contributions = list.flatMap((x) =>
+    (x.collaboration?.credits || [])
+      .filter((c) => c.handle === p.handle)
+      .map((c) => ({ ...c, project: x.title, id: x.id })),
+  );
+  const ratings = p.rated ? Math.round((p.helpful * 100) / p.rated) + "%" : "—";
+  main.innerHTML = `<div class="back">${btn("Explore", i("arrow-left") + "Explore")}${btn("copy", i("link") + "Copy profile link")}</div>
+ <div class="profileHeader">${avatar(p)}<div><h1>${e(p.name)}</h1><a href="https://github.com/${e(p.handle)}" target="_blank" rel="noreferrer">@${e(p.handle)} ↗</a></div>
+ ${p.mine ? btn("account", i("pencil") + "Edit profile", "soft") : btn("follow", p.following ? "Unfollow" : i("plus") + "Follow", p.following ? "soft" : "primary")}</div>
+ <div class="bio">${e(p.bio)}${p.website ? `<a href="${e(p.website)}" target="_blank" rel="noreferrer">${i("link")} ${e(new URL(p.website).hostname)}</a>` : ""}</div>
+ <div class="numbers">${[
+   [projects.length, "Projects"],
+   [p.tested, "Exchange tests"],
+   [ratings, "Helpful · " + p.rated + " rated"],
+   [p.followers, "Followers"],
+   [p.follows, "Following"],
+ ]
+   .map(([n, k]) => `<div><b>${n}</b>${k}</div>`)
+   .join("")}</div>
+ ${contributions.length ? '<h2 class="sectionTitle">Accepted contributions (' + contributions.length + ")</h2>" + contributions.map((c) => `<a class="activity" href="/p/${c.id}#collaboration">${i("users")} ${e(c.project)} · ${e(c.title)} <span>${e(c.role)}</span></a>`).join("") : ""}
+ <h2 class="sectionTitle">Public projects</h2><div class="grid">${projects.map(cardHTML).join("") || "<p>No public projects yet.</p>"}</div>
+ ${
+   projects.length
+     ? '<h2 class="sectionTitle">Recent activity</h2>' +
+       projects
+         .slice()
+         .sort(
+           (a, b) =>
+             (b.updated || b.created || 0) - (a.updated || a.created || 0),
+         )
+         .slice(0, 5)
+         .map(
+           (x) =>
+             `<a class="activity" href="/p/${x.id}">${i("history")} ${x.updated ? "Updated" : "Published"} ${e(x.title)} <span>${x.updated || x.created ? new Date(x.updated || x.created).toLocaleDateString() : ""}</span></a>`,
+         )
+         .join("")
+     : ""
+ }`;
+  paint();
+}
+function exchange() {
+  const mine = list.filter((p) => p.mine && !p.sample);
+  const queue = list.filter(
+    (p) => p.slots && !p.mine && !p.tested && p.visibility === "public",
+  );
+  main.innerHTML = `<article class="exchangeHero"><canvas></canvas><h1>Feedback exchange</h1><p>Test someone’s app. Earn a credit when they mark your report helpful.</p>
+ ${community.me ? '<div class="wallet">' + i("coins") + " " + community.credits + (community.credits === 1 ? " credit" : " credits") + " available</div>" : signIn()}</article>
+ <div class="exchangeLayout"><section><h2>Ready to test</h2><aside>One rewarded report per tester per project. Your notes stay private.</aside>
+ ${queue.map((p) => `<div class="offer"><div class="mini">${preview(p)}</div><div><b>${e(p.title)}</b><p>${e(p.question)}</p><small>${p.slots} open · +1 if helpful</small></div><a class="soft" href="/p/${p.id}">View task ${i("arrow-right")}</a></div>`).join("") || '<div class="vacant">' + i("inbox") + "<b>No open tasks for you right now</b><p>New requests from other creators will appear here.</p>" + btn("Explore", "Browse projects", "soft") + "</div>"}
+ </section><section class="panel"><h2>Request testers</h2><aside>Start with 3 credits. Reserve 1 credit per tester. Cancel any unfilled slots to get those credits back.</aside>
+ ${
+   !community.me
+     ? "<p>Sign in with GitHub to earn and spend credits.</p>"
+     : mine
+         .map(
+           (
+             p,
+           ) => `<div class="fund" data-project="${p.id}"><b>${e(p.title)}</b><p>${e(p.question || "Add a test task first.")}</p>
+ ${
+   p.visibility !== "public" || !p.question
+     ? `<a href="/p/${p.id}">Edit to add a public task →</a>`
+     : `<div class="fundRow">${
+         community.credits
+           ? `<select aria-label="Testers for ${e(p.title)}">${[1, 2, 3]
+               .filter((n) => n <= community.credits)
+               .map(
+                 (n) =>
+                   `<option value="${n}">${n} tester${n > 1 ? "s" : ""}</option>`,
+               )
+               .join("")}</select>${btn("fund", "Request", "primary")}`
+           : "<small>No credits available</small>"
+       }</div>${p.slots ? btn("refund", "Cancel " + p.slots + " open · Refund " + p.slots, "refund") : ""}`
+ }</div>`,
+         )
+         .join("") ||
+       "<p>Share a public project with a task to request feedback.</p>"
+ }
+ ${community.me ? btn("publish", i("plus") + "Share project", "soft") : ""}</section></div>`;
+  paint();
+  observeBanner();
+}
+async function notifications() {
+  await refresh();
+  const rows = community.notices;
+  dialog(
+    "Notifications",
+    rows.length
+      ? rows
+          .map(
+            (n) =>
+              `<a class="notice ${n.seen ? "" : "unread"}" href="${n.id ? "/p/" + n.id + (n.message.startsWith("Collaboration · ") ? "#collaboration" : "") : n.message.startsWith("@") ? "/" + e(n.message.split(" ")[0]) : "/exchange"}"><div>${e(n.message)}<aside>${e(new Date(n.created).toLocaleString())}</aside></div>${i("chevron-right")}</a>`,
+          )
+          .join("")
+      : "<p>New tests, feedback, saves and followers will appear here.</p>",
+  );
+  if (rows.some((n) => !n.seen)) {
+    await post("readNotices", { through: rows[0].seq });
+    await refresh();
+  }
+}
+
+const id = () => location.pathname.split("/")[2];
+function toast(s) {
+  $("#toast").textContent = s;
+  clearTimeout(timer);
+  timer = setTimeout(() => ($("#toast").textContent = ""), 2900);
+}
+async function post(action, data = {}) {
+  const res = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, action }),
+  });
+  const v = await res.json();
+  if (!res.ok) throw Error(v.error || "Unable to save changes");
+  return v;
+}
+async function load() {
+  await refresh();
+  list = await (
+    await fetch("/api?id=" + encodeURIComponent(id() || ""))
+  ).json();
+}
+function navigate(path) {
+  history.pushState(null, "", path);
+  render();
+  scrollTo(0, 0);
+}
+const routes = {
+  Explore: "/",
+  Exchange: "/exchange",
+  Saved: "/saved",
+  "My projects": "/my-projects",
+};
+function render() {
+  dispose();
+  dispose = () => {};
+  if ($("#toast").parentNode === modal) document.body.append($("#toast"));
+  modal.close();
+  if (!id())
+    view =
+      Object.keys(routes).find((v) => routes[v] === location.pathname) ||
+      "Explore";
+  document.title =
+    (location.pathname === "/agents"
+      ? "Agent access"
+      : handle()
+        ? "@" + handle()
+        : view) + " · VibeRepo";
+  $("nav").innerHTML =
+    btn(
+      "Explore",
+      `<svg width="37" height="32" viewBox="0 0 37 32" fill="none" stroke="#7349ed" stroke-width="6" stroke-linecap="round"><path d="M4 10l5 14L18 5m1 22L30 5m-1 19 5-10"/></svg>VibeRepo`,
+      "brand",
+    ) +
+    "<section>" +
+    ["Explore", "Exchange", "Saved", "My projects"]
+      .map((v, n) =>
+        btn(
+          v,
+          i(["compass", "repeat-2", "bookmark", "folder"][n]) + v,
+          location.pathname !== "/agents" && view === v ? "selected" : "",
+        ),
+      )
+      .join("") +
+    "</section>" +
+    btn("publish", i("plus") + "Share project", "primary") +
+    btn("alerts", bellIcon(), "bell", "Notifications") +
+    btn(
+      "account",
+      community.me ? avatar(community.me) : i("circle-user-round"),
+      "account",
+      "Profile",
+    );
+  $("nav .selected")?.setAttribute("aria-current", "page");
+  active = list.find((p) => p.id === id());
+  if (active) document.title = active.title + " · VibeRepo";
+  if (location.pathname === "/agents") {
+    agentPage({ main, me: community.me, signIn, post, e, i, dialog });
+    const login = main.querySelector('a[href="/auth/github"]');
+    if (login)
+      login.onclick = () => sessionStorage.setItem("agentReturn", "/agents");
+    return;
+  }
+  if (handle()) return profile();
+  if (location.pathname === "/exchange") return exchange();
+  if (active) return detail(active);
+  if (id()) {
+    main.innerHTML =
+      "<h2>Project unavailable</h2>" + btn("Explore", "Back to Explore");
+    return;
+  }
+  const explore = view === "Explore";
+  const search = `<div class="search">${i("search")}<input type="search" aria-label="Search projects" maxlength="300" placeholder="Describe what you want to build…" value="${e(query)}"><kbd>/</kbd></div>`;
+  main.innerHTML =
+    (explore
+      ? `<article class="vision"><canvas aria-hidden="true"></canvas>
+ <div class="visionLabel">${i("git-fork")} Open collaboration for AI builders</div>
+ <h1>Build on what<br>others have built.</h1>
+ <p>Discover working software. Remix it with your AI agent. <br>Share what you create and help others build on it.</p>
+ <div class="heroActions"><a href="#creations" class="primary">Explore creations ${i("arrow-down")}</a>${btn("publish", i("plus") + "Share your creation", "shareHero")}</div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}</article>`
+      : `<article><canvas></canvas><h1>${view}</h1>
+ <p>${view === "Saved" ? "Your bookmarked projects." : "Manage your showcases and review feedback."}</p>
+ ${search}</article>`) +
+    `
+ <section id="creations" aria-label="Creations">
+ ${explore ? '<div class="feeds">' + feeds.map((v, n) => btn("feed" + n, i(["trending-up", "code-xml", "git-fork", "sparkles", "users-round", "clipboard-check", "history", "users"][n]) + v, feed === v ? "current" : "")).join("") + "</div>" : ""}
+ <div class="browseTools">${explore ? search : ""}
+ ${typeSelect(kind, true)}
+ <select aria-label="Category" id="browseCategory">${categories.map((c, n) => `<option value="${c}" ${category === c ? "selected" : ""}>${n ? c : "All categories"}</option>`).join("")}</select>
+ <label class="sort">${i("arrow-up-down")}<select aria-label="Sort projects">${["Default", "Newest", "Most feedback"].map((s) => `<option ${s === sort ? "selected" : ""}>${s}</option>`).join("")}</select>${i("chevron-down")}</label></div><div class="grid"></div></section>`;
+  $(".search input").oninput = (ev) => {
+    query = ev.target.value;
+    grid();
+  };
+  $(".browseTools [name=kind]").onchange = (ev) => {
+    kind = ev.target.value;
+    grid();
+  };
+  $("#browseCategory").onchange = (ev) => {
+    category = ev.target.value;
+    grid();
+  };
+  $(".sort select").onchange = (ev) => {
+    sort = ev.target.value;
+    grid();
+  };
+  observeBanner();
+  grid();
+}
+function observeBanner() {
+  const banner = $("article canvas");
+  const observer = new ResizeObserver(() => landscape(banner));
+  observer.observe($("article"));
+  dispose = () => observer.disconnect();
+}
+const cardHTML = (p) => `<div class="card" data-id="${p.id}">
+ <div class="preview">${preview(p)}${save(p)}</div>
+ <div class="info"><div class="row"><a href="/p/${p.id}" data-a="open">${e(p.title)}</a>${badge(p)}</div>
+ ${p.sample ? "" : sourceBadges(p, e)}<p>${e(p.description || p.category)}</p><div class="row by">${byline(p)}${stats(p)}</div></div></div>`;
+function grid() {
+  const scoreQuery = ranker(query),
+    scores = new Map(list.map((p) => [p.id, scoreQuery(p)]));
+  let rows = list.filter(
+    (p) =>
+      (view === "Explore"
+        ? p.visibility === "public"
+        : view === "Saved"
+          ? p.saved
+          : p.mine ||
+            p.collaboration?.involved ||
+            p.collaboration?.credits.some((c) => c.handle === session.login)) &&
+      (!kind || (!p.sample && (p.kind || "Application") === kind)) &&
+      (category === categories[0] || category === p.category) &&
+      (view !== "Explore" ||
+        (feed === "Open source"
+          ? p.source?.openSource
+          : feed === "Remixable"
+            ? p.source?.remixable
+            : feed === "Collaborate"
+              ? p.collaboration?.open > 0
+              : feed === "Following"
+                ? community.following.includes(p.handle)
+                : feed === "Needs testers"
+                  ? p.slots > 0
+                  : feed === "Recently improved"
+                    ? !!p.updated
+                    : feed === "Fresh builds"
+                      ? !p.sample
+                      : true)) &&
+      scores.get(p.id) > 0,
+  );
+  const now = Date.now();
+  const trend = (p) =>
+    p.sample
+      ? -1000 + p.likes
+      : (1 + p.likes + 2 * p.comments.length) /
+        Math.pow(
+          1 +
+            Math.max(0, now - (p.updated || p.created || now - 7 * 86400000)) /
+              86400000,
+          0.65,
+        );
+  const score = (p) =>
+    sort === "Most feedback"
+      ? p.comments.length
+      : sort === "Newest"
+        ? p.created || 0
+        : feed === "Recently improved" && view === "Explore"
+          ? p.updated
+          : view === "Explore" && feed === "Trending"
+            ? trend(p)
+            : p.created || 0;
+  rows.sort(
+    (a, b) =>
+      (sort === "Default" && query.trim()
+        ? scores.get(b.id) - scores.get(a.id)
+        : 0) || score(b) - score(a),
+  );
+  $(".grid").innerHTML =
+    rows.map(cardHTML).join("") ||
+    `<div class="empty"><h2>${query || kind || category !== categories[0] ? "No matching projects" : view === "Explore" && ["Open source", "Remixable"].includes(feed) ? "No " + feed.toLowerCase() + " creations yet" : view === "Saved" ? "No saved projects yet" : view === "Explore" && feed === "Collaborate" ? "No open opportunities yet" : view === "Explore" && feed === "Following" ? "Follow a creator to see their projects here" : view === "Explore" && feed === "Needs testers" ? "No open test requests yet" : view === "Explore" && feed === "Recently improved" ? "No updates yet" : "No projects yet"}</h2>${view === "My projects" ? btn("publish", "Share project", "primary") : btn("Explore", "Explore all projects", "primary")}</div>`;
+  paint();
+}
+const save = (p) =>
+  btn(
+    "saved",
+    i("bookmark"),
+    "save " + (p.saved ? "on" : ""),
+    p.saved ? "Remove bookmark" : "Save project",
+  );
+const stats = (p) =>
+  btn(
+    "liked",
+    i("heart") + p.likes,
+    "like " + (p.liked ? "on" : ""),
+    "Like project",
+  ) + btn("feedback", i("message-circle") + p.comments.length, "", "Feedback");
+const badge = (p) =>
+  p.sample
+    ? "<small>Sample</small>"
+    : p.collaboration?.open
+      ? "<small>Help wanted · " + p.collaboration.open + "</small>"
+      : p.collaboration?.involved
+        ? "<small>Collaborating</small>"
+        : p.slots
+          ? `<small>${p.slots} tester${p.slots === 1 ? "" : "s"} needed</small>`
+          : p.visibility === "unlisted"
+            ? "<small>Unlisted</small>"
+            : p.question
+              ? "<small>Feedback wanted</small>"
+              : "";
+function preview(p) {
+  const art = {
+    waves: `<canvas></canvas><strong>${i("audio-lines")} Sonic Bloom</strong><div class="controls">${i("skip-back")}<b>${i("play")}</b>${i("skip-forward")}</div>`,
+    habits: `<div class="paper"><strong>Weekly habits</strong><span> This week ⌄</span><div class="week"><div></div>${"MTWTFSS"
+      .split("")
+      .map((l) => "<div>" + l + "</div>")
+      .join(
+        "",
+      )}${["🏃 Run", "📖 Read", "💧 Water", "🌱 Meditate"].map((s, j) => "<div>" + s + "</div>" + Array.from({ length: 7 }, (_, k) => `<button style="--c:${["#ff9057", "#b396fc", "#75bafc", "#61c9a1"][j]}" class="${k < 5 && k !== j + 1 ? "done" : ""}" aria-label="${s} day ${k + 1}">✓</button>`).join("")).join("")}</div></div>`,
+    timer:
+      "<span>F O C U S</span><strong>25:00</strong><button>▷ &nbsp; Start focus</button>",
+    code: '<div class="editor">🔴 🟡 🟢　 data.json<pre>{\n  "project": "VibeRepo",\n  "active": true,\n  "tags": ["tools", "web"]\n}</pre></div>',
+    colors:
+      '<strong>Hue Studio</strong><div class="palette">' +
+      ["ff7855", "fca6c3", "ffe696", "bfa6fc", "7154de"]
+        .map((c) => '<div style="background:#' + c + '"></div>')
+        .join("") +
+      "</div>",
+    game: "<canvas></canvas><strong>Cloud Hop</strong><span>▶ PLAY</span>",
+  };
+  return `<div class="art ${p.sample ? p.id : "custom"}">${p.sample ? art[p.id] : p.cover ? '<img src="' + p.cover + '" alt="">' : "<strong>" + e(p.title) + "</strong>"}</div>`;
+}
+function paint() {
+  document.querySelectorAll(".waves canvas").forEach(waves);
+  document.querySelectorAll(".game canvas").forEach((c) => landscape(c, true));
+  document.querySelectorAll(".card .art").forEach((a) => (a.inert = true));
+}
+function detail(p) {
+  const demoUrl = p.demoInfo?.url || p.url;
+  const hasBoard = !!(
+    p.collaboration &&
+    (p.mine ||
+      p.collaboration.enabled ||
+      p.collaboration.credits.length ||
+      p.collaboration.participant)
+  );
+  const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
+  main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${btn("copy", i("link") + "Copy link")}${p.mine ? btn("edit", "Edit project") : ""}</div>
+ ${p.sample ? "" : `<section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${sourceBadges(p, e)}</section>`}
+ <div class="details"><div><div class="preview">${preview(p)}${save(p)}</div>
+ <div id="play"></div><div id="live"></div>
+ ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || demoUrl.startsWith("https:") ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>External site · ${e(new URL(demoUrl).hostname)}</aside>`}</div>
+ <section class="panel"><div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>${e(p.sample ? p.question || "What do you think of this project?" : "Comments here are visible to everyone with the link.")}</p>
+ ${p.mine ? '<div id="insights"></div>' : ""}
+ <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>
+ <textarea name="message" aria-label="Feedback message" maxlength="1200" placeholder="Share your feedback…" required></textarea><input name="name" aria-label="Your name (optional)" maxlength="40" placeholder="Your name (optional)" value="${e(localStorage.name || session.login || "")}"><button class="primary">Post feedback</button></form>
+ ${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p></section>`).join("")}</section></div>`;
+  paint();
+  if (!p.sample) {
+    const left = $(".details>div");
+    sourcePanel({ p, e, i, left, dialog });
+    if (hasBoard) {
+      left.insertAdjacentHTML(
+        "beforeend",
+        '<section aria-label="Collaboration" id="collaboration" class="workBoard">Loading opportunities…</section>',
+      );
+      boardUI({
+        p,
+        box: $("#collaboration"),
+        e,
+        i,
+        post,
+        dialog,
+        modal,
+        signed: !!session.login,
+        changed: async () => {
+          await load();
+          if (active?.id === p.id) {
+            const updated = list.find((x) => x.id === p.id);
+            if (updated) {
+              p.collaboration = updated.collaboration;
+            }
+          }
+        },
+      });
+    } else if (p.mine)
+      left.insertAdjacentHTML(
+        "beforeend",
+        "<aside>Sign in and make this project public to open it for collaboration.</aside>",
+      );
+  }
+  if (!p.sample)
+    creationSections(p, {
+      left: $(".details>div"),
+      e,
+      i,
+      dialog,
+      editor,
+      hasBoard,
+    });
+  if (p.sample) play(p.id);
+  if (p.mine) insights(p);
+  if (!p.sample) {
+    if (p.mine)
+      $(".details>div").insertAdjacentHTML(
+        "beforeend",
+        btn("Exchange", i("repeat-2") + "Request testers", "soft"),
+      );
+    const cleanup = dispose;
+    const stop = testing(
+      { ...p, url: demoUrl },
+      {
+        signed: !!community.me,
+        post,
+        e,
+        i,
+        openDemo: () => {
+          if (!$("#live iframe")) livePreview(p);
+        },
+      },
+    );
+    dispose = () => {
+      stop();
+      cleanup();
+    };
+  }
+  if (!p.sample && !p.demo && demoUrl.startsWith("https:")) preparePreview(p);
+}
+function insights(p) {
+  const box = $("#insights");
+  if (!p.comments.length) {
+    box.innerHTML = "";
+    return;
+  }
+  const counts = new Map();
+  for (const { type } of p.comments)
+    counts.set(type, 1 + (counts.get(type) || 0));
+  box.innerHTML =
+    '<div class="breakdown">' +
+    Array.from(
+      counts,
+      ([k, v]) => "<small>" + v + " " + e(k) + "</small>",
+    ).join("") +
+    "</div>" +
+    (session.ai
+      ? btn("summarize", i("sparkles") + "Summarize feedback", "soft") +
+        "<aside>Summarizing sends up to 50 recent messages and their categories to OpenAI.</aside>"
+      : "<aside>Configure OPENAI_API_KEY for AI summaries.</aside>") +
+    '<div class="result"></div>';
+}
+async function preparePreview(p) {
+  const button = $("[data-a=preview]"),
+    link = $(".links a"),
+    note = $(".links + aside");
+  button.disabled = true;
+  button.textContent = "Checking preview…";
+  const result = await post("preview", { id: p.id }).catch(() => ({
+    mode: "unknown",
+  }));
+  if (!button.isConnected) return;
+  const health = $(".demoState");
+  if (health && result.mode !== "unknown")
+    health.textContent = "Demo page reachable · checked recently";
+  if (health && result.mode === "unknown")
+    health.textContent = "Could not confirm page availability";
+  if (result.mode === "live") {
+    button.disabled = false;
+    button.innerHTML = i("play") + "Live preview";
+    return;
+  }
+  button.remove();
+  link.className = "primary";
+  link.innerHTML = "Open app in new tab " + i("arrow-up-right");
+  note.textContent =
+    result.mode === "external"
+      ? "This site blocks embedded previews. Open it in a new tab to try it, then return here to leave feedback."
+      : "We couldn’t verify the embedded preview. You can still try the app in a new tab.";
+  if (result.image) {
+    const img = new Image();
+    img.alt = p.title + " screenshot";
+    img.src = result.image;
+    $(".details .art").replaceChildren(img);
+  }
+  const art = $(".details .art");
+  const target = link.cloneNode(false);
+  target.className = "previewLink";
+  target.setAttribute("aria-label", "Open " + p.title + " in a new tab");
+  art.replaceWith(target);
+  target.append(art);
+}
+function livePreview(p) {
+  p = { ...p, url: p.demoInfo?.url || p.url };
+  const box = $("#live"),
+    shown = !!box.firstChild;
+  $(".details .preview").hidden = !shown;
+  $("[data-a=preview]").innerHTML = shown
+    ? i("play") + (p.demo ? "Try demo" : "Live preview")
+    : i("x") + "Close preview";
+  box.innerHTML = shown
+    ? ""
+    : '<div class="previewbar">' +
+      (p.demo ? "Sandboxed HTML demo" : e(new URL(p.url).hostname)) +
+      btn("reset", i("rotate-ccw") + "Reload") +
+      '</div><iframe title="Live app" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="' +
+      (p.demo ? "/demo/" + p.id : e(p.url)) +
+      '"></iframe><aside>' +
+      (p.demo
+        ? "Use sample data only. Reload to reset the demo."
+        : "Live external site. Use sample data only. If embedding is blocked, choose Open app.") +
+      "</aside>";
+}
+function editor(p = {}) {
+  document.body.append($("#toast"));
+  cover = p.cover || "";
+  modal.innerHTML = `<div class="row"><h2 id="modalHeading">${p.draft ? "Review project" : p.id ? "Edit project" : "Share project"}</h2>${btn("close", i("x"), "", "Close")}</div>
+ ${p.draft ? "<aside>Review your agent’s draft. Check the URL before generating a preview. Nothing has been published.</aside>" : ""}
+ ${!session.login && session.github ? '<a class="agentLink" id="draftLogin" href="/auth/github">Sign in with GitHub to publish under your profile →</a>' : ""}
+ ${!p.id && !p.draft ? "<aside>Start with a working URL and a name. Generate a preview to fill in the description and cover. Everything else is optional.</aside>" : ""}
+ <form id="editor">${[
+   ["url", "App URL", 2048, "https://myapp.com"],
+   ["title", "Project name", 70, "My app"],
+   ["description", "Short description", 220, "What does it do?"],
+   [
+     "question",
+     "Test task or feedback question (optional)",
+     200,
+     "e.g. Create an invoice and export it as a PDF",
+   ],
+ ]
+   .map(
+     ([key, title, max, ph]) =>
+       `<label>${title}<input name="${key}" maxlength="${max}" placeholder="${ph}" value="${e(p[key])}" ${key == "title" || key == "url" ? "required" : ""}></label>${key === "url" ? '<div class="generate"><button type="button" class="soft" id="capture">' + i("scan") + 'Generate preview</button><span>From a public HTTPS page</span></div><div id="captureStatus" role="status"></div><img id="thumbnail" alt="Cover preview" hidden>' : ""}`,
+   )
+   .join("")}
+ <div class="pair"><label>Creator<input name="name" maxlength="40" placeholder="Your name" value="${e(p.name || localStorage.name || session.login || "")}"></label><label>Category<select name="category" aria-label="Category">${categories
+   .slice(1)
+   .map((s) => `<option ${p.category === s ? "selected" : ""}>${s}</option>`)
+   .join("")}</select></label></div>
+ <label>Creation type${typeSelect(p.kind)}</label>
+ ${extras(p, list, e)}
+ <details class="sectionForm sourceForm" ${p.source || p.repository ? "open" : ""}><summary>Connect public GitHub source</summary><div class="sourceEditor"></div></details>
+ <label>Cover image (optional)<input type="file" accept="image/*"></label>
+ <details class="localDemo"><summary>${p.demo ? "Replace or remove HTML demo" : "Add a standalone demo"}</summary>
+ <aside>One HTML file with inline CSS and scripts, up to 400 KB. Use sample data only. Anyone with the link can read the file. External resources and API requests are blocked by the demo policy.</aside>
+ <input type="file" id="demoFile" aria-label="HTML demo" accept=".html,.htm">
+ ${p.demo ? '<label class="remove"><input type="checkbox" name="removeDemo"> Remove current demo</label>' : ""}</details>
+ <label>Visibility<select name="visibility" aria-label="Visibility"><option value="public">Public · Listed in Explore</option><option value="unlisted" ${p.visibility === "unlisted" ? "selected" : ""}>Unlisted · Anyone with the link</option></select></label>
+ ${
+   !p.id && community.credits
+     ? '<label>Request testers<select name="testers" aria-label="Request testers"><option value="0">No request</option>' +
+       [1, 2, 3]
+         .filter((n) => n <= community.credits)
+         .map(
+           (n) =>
+             '<option value="' +
+             n +
+             '">' +
+             n +
+             " tester" +
+             (n > 1 ? "s" : "") +
+             " · " +
+             n +
+             " credit" +
+             (n > 1 ? "s" : "") +
+             "</option>",
+         )
+         .join("") +
+       "</select></label><aside>Requires a public project with a test task.</aside>"
+     : ""
+ }
+ <aside>${session.login ? "Managed by @" + e(session.login) : "You can manage this project from this browser."}</aside>
+ <button class="primary">${p.id ? "Save changes" : "Publish project"}</button></form>${p.id ? btn("delete", "Delete project", "danger") : ""}`;
+  const f = $("#editor");
+  f.creation = p;
+  if (!p.id) {
+    const options = document.createElement("details");
+    options.className = "sectionForm extras";
+    options.innerHTML =
+      "<summary>More options · source, demo & setup</summary>";
+    options.open = !!(
+      p.repository ||
+      (p.kind && p.kind !== "Application") ||
+      p.question
+    );
+    const visibility = f.elements.visibility.closest("label");
+    f.insertBefore(options, visibility);
+    for (const node of [...f.children]) {
+      if (
+        node.matches(".pair,.sectionForm:not(.extras),.localDemo") ||
+        node.contains(f.elements.question) ||
+        node.contains(f.elements.kind) ||
+        node.querySelector('input[type="file"]')
+      ) {
+        if (node !== options && !node.classList.contains("originBox"))
+          options.append(node);
+      }
+    }
+    const testers = f.elements.testers?.closest("label");
+    if (testers) options.append(testers, testers.nextElementSibling);
+    const origin = f.querySelector(".originBox");
+    if (origin) f.insertBefore(origin, options);
+  }
+  if (p.from && !session.login) {
+    f.querySelector("button.primary").hidden = true;
+    const hint = document.createElement("aside");
+    hint.textContent =
+      "Sign in above to publish a remix with your creator credit.";
+    f.append(hint);
+  }
+
+  f.addEventListener(
+    "invalid",
+    (ev) => {
+      for (const section of f.querySelectorAll("details"))
+        if (section.contains(ev.target)) section.open = true;
+    },
+    true,
+  );
+  if (p.from || p.remix) {
+    const origin = p.remix || list.find((x) => x.id === p.from);
+    if (
+      !origin ||
+      (p.from &&
+        (!origin.source?.remixable || origin.source.revision !== p.revision))
+    ) {
+      f.querySelector(".originBox").textContent =
+        "Source unavailable or changed. Reopen the original to start a new remix.";
+      f.dataset.stale = "1";
+      f.querySelector("button.primary").disabled = true;
+    }
+  }
+
+  f.getSource = sourceEditor({ f, p, e, post, signed: !!session.login });
+  const login = $("#draftLogin");
+  if (login)
+    login.onclick = () => {
+      const params = new URLSearchParams();
+      for (const k of [
+        "url",
+        "title",
+        "description",
+        "category",
+        "question",
+        "kind",
+        "repository",
+      ])
+        params.set(k, f.elements[k].value);
+      if (p.from) {
+        params.set("from", p.from);
+        params.set("revision", p.revision);
+        params.set("changes", f.elements.changes?.value || "");
+      }
+      sessionStorage.setItem("agentReturn", "/share#share?" + params);
+    };
+  if (f.elements.testers) {
+    const sync = () => {
+      f.elements.testers.disabled =
+        f.elements.visibility.value !== "public" ||
+        !f.elements.question.value.trim();
+      if (f.elements.testers.disabled) f.elements.testers.value = "0";
+    };
+    f.elements.visibility.onchange = sync;
+    f.elements.question.oninput = sync;
+    sync();
+  }
+  if (session.hosted) f.querySelector(".localDemo").hidden = true;
+  f.dataset.id = p.id || "";
+  f.elements.url.onblur = () => {
+    try {
+      let u = f.elements.url;
+      if (u.value && !u.value.includes("://")) u.value = "https://" + u.value;
+      if (!f.elements.title.value)
+        f.elements.title.placeholder = new URL(u.value).hostname
+          .replace(/^www\./, "")
+          .split(".")[0]
+          .replace(/^./, (x) => x.toUpperCase());
+    } catch {}
+  };
+  const shot = $("#thumbnail"),
+    status = $("#captureStatus"),
+    capture = $("#capture");
+  const refreshCover = () => {
+    shot.hidden = !cover;
+    if (cover) shot.src = cover;
+  };
+  refreshCover();
+  const lock = (busy) => {
+    capture.disabled = busy;
+    f.querySelector("button.primary").disabled = busy || !!f.dataset.stale;
+    f.querySelector("[type=file]").disabled = busy;
+    f.elements.url.readOnly = busy;
+  };
+  capture.onclick = async () => {
+    f.elements.url.onblur();
+    if (!f.elements.url.value) {
+      f.elements.url.reportValidity();
+      return;
+    }
+    lock(true);
+    status.textContent = "Capturing page…";
+    const origTitle = f.elements.title.value,
+      origDesc = f.elements.description.value;
+    try {
+      const result = await post("capture", { url: f.elements.url.value });
+      if (!f.isConnected || !modal.open) return;
+      const hostname = new URL(f.elements.url.value).hostname
+        .replace(/^www\./, "")
+        .split(".")[0];
+      if (
+        result.title &&
+        origTitle.toLowerCase() === hostname &&
+        origTitle === f.elements.title.value
+      )
+        f.elements.title.value = result.title;
+      if (!origDesc && !f.elements.description.value)
+        f.elements.description.value = result.description;
+      cover = result.cover;
+      refreshCover();
+      status.textContent = "Review your cover and details before publishing.";
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      lock(false);
+    }
+  };
+  f.querySelector("input[type=file]").onchange = async (ev) => {
+    lock(true);
+    try {
+      const img = await createImageBitmap(ev.target.files[0]),
+        c = document.createElement("canvas");
+      c.width = 960;
+      c.height = 540;
+      const s = Math.max(960 / img.width, 540 / img.height);
+      c.getContext("2d").drawImage(
+        img,
+        (960 - img.width * s) / 2,
+        (540 - img.height * s) / 2,
+        img.width * s,
+        img.height * s,
+      );
+      if (f.isConnected) {
+        cover = c.toDataURL("image/jpeg", 0.86);
+        refreshCover();
+      }
+    } catch {
+      status.textContent = "Choose a valid image";
+    } finally {
+      lock(false);
+    }
+  };
+  modal.showModal();
+}
+document.onsubmit = async (ev) => {
+  ev.preventDefault();
+  const f = ev.target,
+    d = Object.fromEntries(new FormData(f));
+  try {
+    if (f.id === "creatorForm") {
+      await post("editProfile", d);
+      localStorage.name = d.name;
+      location.assign("/@" + community.me.handle);
+      return;
+    }
+    localStorage.name = d.name;
+    if (f.id === "profile") {
+      modal.close();
+      toast("Profile saved");
+      return;
+    }
+    if (f.id === "editor") {
+      const file = f.querySelector("#demoFile").files[0];
+      if (file && (file.size > 400000 || !/[.]html?$/i.test(file.name)))
+        throw Error("Choose an HTML file up to 400 KB.");
+      const demo = file ? await file.text() : "";
+      if (file && !demo.trim()) throw Error("Choose a non-empty HTML file.");
+      const submit = f.querySelector("button.primary");
+      if (submit.disabled || submit.hidden) return;
+      submit.disabled = true;
+      let r;
+      try {
+        r = await post("publish", {
+          ...d,
+          ...extraValues(f, f.creation, d),
+          source: f.getSource(),
+          testers: Number(d.testers || 0),
+          cover,
+          demo,
+          id: f.dataset.id,
+        });
+      } finally {
+        submit.disabled = false;
+      }
+      history.pushState(null, "", "/p/" + r.id);
+      await load();
+      render();
+      scrollTo(0, 0);
+      toast("Showcase saved");
+    } else {
+      await post("comment", { ...d, id: active.id });
+      await load();
+      active = list.find((p) => p.id === id());
+      const section = $(".panel");
+      section.querySelector(".publicHeading").textContent =
+        "Feedback (" + active.comments.length + ")";
+      f.querySelector("textarea").value = "";
+      f.insertAdjacentHTML(
+        "afterend",
+        '<section class="comment"><b>' +
+          e(d.name || "Guest") +
+          "</b> · " +
+          e(d.type) +
+          "<p>" +
+          e(d.message) +
+          "</p></section>",
+      );
+      $(".by button:last-child").innerHTML =
+        i("message-circle") + active.comments.length;
+      if (active.mine) insights(active);
+      toast("Feedback posted");
+    }
+  } catch (err) {
+    toast(err.message);
+    if (modal.open) {
+      modal.append($("#toast"));
+      if (f.id === "editor" && d.repository) {
+        for (const x of f.querySelectorAll(".extras,.sourceForm"))
+          x.open = true;
+      }
+    }
+  }
+};
+document.onclick = async (ev) => {
+  const card = ev.target.closest(".card"),
+    a = ev.target.closest("[data-a]")?.dataset.a || (card ? "open" : ""),
+    p = card ? list.find((x) => x.id === card.dataset.id) : active;
+  if (!a) return;
+  ev.preventDefault();
+  try {
+    if (a === "creator") {
+      location.assign(ev.target.closest("a").href);
+      return;
+    }
+    if (a === "alerts") return await notifications();
+    if (a === "follow") {
+      if (!community.me) {
+        dialog("Follow a creator", signIn());
+        return;
+      }
+      await post("follow", {
+        handle: community.profile.handle,
+        enabled: !community.profile.following,
+      });
+      await refresh();
+      render();
+      return;
+    }
+    if (a === "fund" || a === "refund") {
+      const box = ev.target.closest(".fund"),
+        button = ev.target.closest("button");
+      button.disabled = true;
+      try {
+        await post(a === "fund" ? "requestTests" : "cancelTests", {
+          id: box.dataset.project,
+          count: Number(box.querySelector("select")?.value),
+        });
+        await load();
+        render();
+        toast(
+          a === "fund"
+            ? "Request added to Needs testers"
+            : "Unfilled credits returned",
+        );
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+    if (a.startsWith("feed")) {
+      feed = feeds[Number(a.slice(4))];
+      history.replaceState(
+        null,
+        "",
+        feed === "Collaborate"
+          ? "/?feed=collaborate"
+          : feed === "Open source"
+            ? "/?feed=open"
+            : feed === "Remixable"
+              ? "/?feed=remix"
+              : "/",
+      );
+      sort = "Default";
+      await load();
+      render();
+      $(".feeds .current")?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      });
+      return;
+    }
+    if (["Explore", "Exchange", "Saved", "My projects"].includes(a)) {
+      view = a;
+      feed = "Trending";
+      sort = "Default";
+      await load();
+      kind = "";
+      category = categories[0];
+      query = "";
+      navigate(routes[a]);
+    }
+    if (a === "preview") livePreview(p);
+    if (a === "reset") {
+      const frame = $("#live iframe");
+      frame.src = frame.src;
+    }
+    if (a === "summarize") {
+      const output = $(".result"),
+        button = ev.target.closest("button");
+      button.disabled = true;
+      output.textContent = "Reading feedback…";
+      try {
+        output.textContent = (await post("summary", { id: p.id })).text;
+      } catch (err) {
+        output.textContent = err.message;
+      } finally {
+        button.disabled = false;
+      }
+    }
+    if (a === "logout") {
+      await post("logout");
+      localStorage.removeItem("name");
+      location.assign("/");
+    }
+    if (a === "account" && community.me) {
+      const u = community.me;
+      dialog(
+        "Creator profile",
+        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your GitHub photo and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
+      );
+      return;
+    }
+    if (a === "account") {
+      document.body.append($("#toast"));
+      modal.innerHTML =
+        '<div class="row"><h2 id="modalHeading">Profile</h2>' +
+        btn("close", i("x"), "", "Close") +
+        '</div><form id="profile"><label>Display name<input name="name" maxlength="40" value="' +
+        e(localStorage.name || session.login || "") +
+        '" placeholder="Guest"></label><aside>Used for new projects and feedback in this browser.</aside><button class="primary">Save profile</button></form>';
+      modal.insertAdjacentHTML(
+        "beforeend",
+        '<section class="signin">' +
+          (session.login
+            ? "Signed in as @" +
+              e(session.login) +
+              btn("logout", "Sign out", "soft")
+            : session.github
+              ? '<a href="/auth/github" class="primary">Continue with GitHub</a><aside>Your projects and saves in this browser will move to your account. Your GitHub username, avatar, public projects and aggregate exchange stats will be visible on your profile.</aside>'
+              : "<b>Local profile</b><aside>Your projects and saves are linked to this browser. Clearing cookies removes your access.</aside>") +
+          "</section>",
+      );
+      modal.showModal();
+    }
+    if (a.startsWith("cat")) {
+      category = categories[+a.slice(3)];
+      render();
+    }
+    if (a === "open" || a === "feedback") {
+      if (!active) navigate("/p/" + p.id);
+      if (a === "feedback") $("#feedback textarea").focus();
+    }
+    if (a === "back") {
+      await load();
+      navigate(routes[view]);
+    }
+    if (a === "tour")
+      dialog(
+        "Build your first remix",
+        `<div class="guideSteps"><h3>1 · Find a starting point</h3><p>Describe what you want to build. Open a remixable creation and try its demo.</p><h3>2 · Work with your agent</h3><p>Choose Remix, describe your idea and copy the instructions into your coding agent. Check the license and test your version locally.</p><h3>3 · Share your version</h3><p>Use the publishing link from the instructions. Add your own URL and describe what changed. The original creator gets credit automatically.</p><a href="/?feed=remix" class="primary">Explore remixable creations</a><a href="/share">Share an original project →</a></div>`,
+      );
+    if (a === "publish") editor({ visibility: "unlisted" });
+    if (a === "edit") editor(active);
+    if (a === "close") modal.close();
+    if (a === "copy") {
+      await navigator.clipboard.writeText(location.href);
+      toast("Link copied");
+    }
+    if (
+      a === "delete" &&
+      confirm("Delete this project and all its feedback?")
+    ) {
+      await post("delete", { id: p.id });
+      await load();
+      navigate("/");
+    }
+    if (["saved", "liked"].includes(a)) {
+      await post(a, { id: p.id });
+      await load();
+      if (!active) {
+        if (handle() || view === "Exchange") render();
+        else grid();
+      } else {
+        active = list.find((x) => x.id === p.id);
+        $(".save").outerHTML = save(active);
+        $(".like").outerHTML = btn(
+          "liked",
+          i("heart") + active.likes,
+          "like " + (active.liked ? "on" : ""),
+          "Like project",
+        );
+      }
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+};
+window.onpopstate = async () => {
+  await load();
+  render();
+};
+document.onkeydown = (ev) => {
+  if (
+    ev.key === "/" &&
+    !modal.open &&
+    !active &&
+    !ev.target.matches("input,textarea,select")
+  ) {
+    ev.preventDefault();
+    $(".search input")?.focus();
+  }
+};
+await load();
+render();
+setInterval(() => {
+  if (!document.hidden) refresh().catch(() => {});
+}, 45000);
+if (location.search === "?signin=failed") {
+  toast("Could not sign in with GitHub. Try again.");
+  history.replaceState(null, "", "/");
+}
+const join = sessionStorage.getItem("joinProject");
+if (location.pathname === "/" && join && /^[a-f0-9-]{36}$/.test(join)) {
+  sessionStorage.removeItem("joinProject");
+  if (session.login) location.replace("/p/" + join + "#collaboration");
+}
+const returnPath = sessionStorage.getItem("agentReturn");
+if (location.pathname === "/" && returnPath) {
+  sessionStorage.removeItem("agentReturn");
+  if (returnPath === "/agents" || returnPath.startsWith("/share#share?"))
+    location.replace(returnPath);
+}
+if (location.hash.startsWith("#share?")) {
+  const params = new URLSearchParams(location.hash.slice(7));
+  history.replaceState(null, "", "/");
+  const draft = { visibility: "unlisted", draft: true };
+  for (const key of [
+    "url",
+    "title",
+    "description",
+    "question",
+    "category",
+    "kind",
+    "repository",
+  ])
+    draft[key] = params.get(key) || "";
+  for (const key of ["from", "revision", "changes"])
+    draft[key] = params.get(key) || "";
+  editor(draft);
+} else if (location.pathname === "/share") {
+  history.replaceState(null, "", "/");
+  editor({ visibility: "unlisted" });
+}
+function play(key) {
+  const box = $("#play"),
+    art = $(".art");
+  if (key === "habits")
+    art.onclick = (ev) => {
+      if (ev.target.tagName === "BUTTON") ev.target.classList.toggle("done");
+    };
+  if (key === "timer") {
+    let seconds = 1500,
+      t,
+      button = art.querySelector("button");
+    dispose = () => clearInterval(t);
+    button.onclick = () => {
+      if (t) {
+        dispose();
+        t = null;
+        button.textContent = "Resume";
+        return;
+      }
+      button.textContent = "Pause";
+      t = setInterval(() => {
+        seconds--;
+        art.querySelector("strong").textContent = [
+          Math.floor(seconds / 60),
+          seconds % 60,
+        ]
+          .map((n) => String(n).padStart(2, "0"))
+          .join(":");
+        if (!seconds) {
+          dispose();
+          button.textContent = "Done";
+          button.disabled = true;
+        }
+      }, 1000);
+    };
+  }
+  if (key === "waves") {
+    $(".controls").remove();
+    box.innerHTML =
+      '<button class="primary">Play mix</button>' +
+      ["Rain", "Wind", "Drone"]
+        .map(
+          (s) =>
+            "<label>" +
+            s +
+            '<input type="range" min="0" max="1" step=".01" value=".4"></label>',
+        )
+        .join("");
+    let ctx;
+    dispose = () => ctx?.close();
+    box.querySelector("button").onclick = async (ev) => {
+      const b = ev.target;
+      if (ctx) {
+        if (ctx.state === "running") {
+          await ctx.suspend();
+          b.textContent = "Play mix";
+        } else {
+          await ctx.resume();
+          b.textContent = "Pause";
+        }
+        return;
+      }
+      ctx = new AudioContext();
+      b.textContent = "Pause";
+      box.querySelectorAll("input").forEach((input, n) => {
+        const volume = ctx.createGain(),
+          filter = ctx.createBiquadFilter();
+        filter.frequency.value = [4500, 350, 400][n];
+        const source =
+          n === 2 ? ctx.createOscillator() : ctx.createBufferSource();
+        if (n === 2) source.frequency.value = 146.83;
+        else {
+          const buf = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate),
+            data = buf.getChannelData(0);
+          for (let j = 0; j < data.length; j++) data[j] = Math.random() * 2 - 1;
+          source.buffer = buf;
+          source.loop = true;
+        }
+        input.oninput = () =>
+          (volume.gain.value = input.value * [0.13, 0.45, 0.06][n]);
+        input.oninput();
+        source.connect(filter).connect(volume).connect(ctx.destination);
+        source.start();
+      });
+    };
+  }
+  if (key === "colors") {
+    box.innerHTML =
+      '<button class="primary">Generate palette</button><span></span>';
+    box.querySelector("button").onclick = () => {
+      let colors = [];
+      document.querySelectorAll(".palette div").forEach((d) => {
+        const c =
+          "#" +
+          Math.floor(Math.random() * 16777216)
+            .toString(16)
+            .padStart(6, "0");
+        d.style.background = c;
+        colors.push(c);
+      });
+      box.querySelector("span").textContent = colors.join(" ");
+    };
+  }
+  if (key === "code") {
+    box.innerHTML =
+      '<textarea aria-label="JSON"></textarea><button class="primary">Format JSON</button><span></span>';
+    const area = box.querySelector("textarea");
+    area.value = $("pre").textContent;
+    box.querySelector("button").onclick = () => {
+      try {
+        area.value = JSON.stringify(JSON.parse(area.value), null, 2);
+        box.querySelector("span").textContent = "Valid JSON";
+      } catch {
+        box.querySelector("span").textContent = "Invalid JSON";
+      }
+    };
+  }
+  if (key === "game") {
+    const c = art.querySelector("canvas"),
+      g = c.getContext("2d");
+    let t,
+      y = 0,
+      v = 0,
+      x = 150,
+      score = 0;
+    dispose = () => clearInterval(t);
+    art.style.cursor = "pointer";
+    art.onclick = () => {
+      if (t) {
+        if (!y) v = 6;
+        return;
+      }
+      art.querySelector("strong").remove();
+      art.querySelector("span").remove();
+      t = setInterval(() => {
+        landscape(c, true);
+        y = Math.max(0, y + v);
+        v -= 0.6;
+        x -= 2;
+        if (x < 0) {
+          x = 155;
+          score++;
+        }
+        g.fillStyle = "white";
+        g.fillRect(0, 73, 160, 2);
+        g.fillRect(20, 65 - y, 8, 8);
+        g.fillStyle = "#402276";
+        g.fillRect(x, 62, 7, 11);
+        g.fillText(score, 8, 14);
+        if (x < 28 && x > 13 && y < 11) {
+          dispose();
+          t = null;
+          g.fillText("Click to retry", 50, 35);
+          x = 150;
+          score = y = v = 0;
+        }
+      }, 32);
+    };
+  }
+}

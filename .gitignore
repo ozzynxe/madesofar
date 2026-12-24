@@ -1,0 +1,17 @@
+node_modules/
+*.sqlite*
+output/
+.playwright-cli/
+.env
+
+credentials/
+deploy/compose.yaml
+deploy/Caddyfile.fragment
+deploy/OPERATIONS.md
+public/*.jpg
+*.pem
+.env.*
+!.env.example
+.DS_Store
+data/
+backups/

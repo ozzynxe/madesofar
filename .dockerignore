@@ -1,0 +1,15 @@
+**
+!package*.json
+!server.mjs
+!bridge.mjs
+!renderer.mjs
+!capture.mjs
+!services.mjs
+!public/
+!public/**
+!deploy/Dockerfile
+!community.mjs
+!agents.mjs
+!collaboration.mjs
+!source.mjs
+!creations.mjs

@@ -1,0 +1,345 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const scopes = [
+  "projects:write",
+  "tests:request",
+  "feedback:read",
+  "summary:read",
+  "collaboration:read",
+  "collaboration:contribute",
+  "collaboration:manage",
+];
+const categories = [
+  "Productivity",
+  "Design",
+  "Developer tools",
+  "Music",
+  "Games",
+  "Other",
+];
+export function agents({
+  source,
+  boards,
+  db,
+  sql,
+  run,
+  social,
+  limited,
+  save,
+  summary,
+}) {
+  db.exec(`CREATE TABLE IF NOT EXISTS agentKeys(
+ id TEXT PRIMARY KEY,owner TEXT NOT NULL,label TEXT,hash TEXT UNIQUE,permissions TEXT,remaining INTEGER CHECK(remaining>=0),expires INTEGER);
+ CREATE TABLE IF NOT EXISTS receipts(keyId TEXT,ref TEXT,signature TEXT,response TEXT,PRIMARY KEY(keyId,ref));`);
+  function manage({ owner, body, send }) {
+    if (!owner) return send({ error: "Sign in with GitHub." }, 401);
+    const keys = sql(
+      "SELECT id,label,permissions,remaining,expires FROM agentKeys WHERE owner=? AND expires>? ORDER BY rowid DESC",
+      owner,
+      Date.now(),
+    );
+    if (body.action === "listKeys")
+      return send({
+        keys: keys.map((k) => ({
+          ...k,
+          permissions: JSON.parse(k.permissions),
+        })),
+      });
+    if (body.action === "revokeKey") {
+      if (!keys.some((k) => k.id === body.keyId)) return send({}, 404);
+      social.atomic(() => {
+        run("DELETE FROM agentKeys WHERE owner=? AND id=?", owner, body.keyId);
+        run("DELETE FROM receipts WHERE keyId=?", body.keyId);
+      });
+      return send({ ok: true });
+    }
+    const { permissions, label, budget = 0 } = body;
+    if (keys.length >= 10)
+      return send(
+        { error: "Revoke an existing key first (10 active keys maximum)." },
+        409,
+      );
+    if (
+      typeof label !== "string" ||
+      !label.trim() ||
+      label.length > 60 ||
+      !Array.isArray(permissions) ||
+      !permissions.length ||
+      permissions.length > scopes.length ||
+      !permissions.every((p) => scopes.includes(p)) ||
+      !Number.isInteger(budget) ||
+      budget < 0 ||
+      budget > 100 ||
+      permissions.includes("tests:request") !== budget > 0
+    )
+      return send(
+        {
+          error:
+            "Choose permissions and set a limit of 1–100 credits if requesting tests.",
+        },
+        400,
+      );
+    const secret = "vr_" + randomBytes(32).toString("base64url"),
+      id = randomUUID(),
+      expires = Date.now() + 90 * 86400000;
+    social.atomic(() => {
+      run("DELETE FROM agentKeys WHERE expires<=?", Date.now());
+      run("DELETE FROM receipts WHERE keyId NOT IN (SELECT id FROM agentKeys)");
+      run(
+        "INSERT INTO agentKeys VALUES(?,?,?,?,?,?,?)",
+        id,
+        owner,
+        label.trim(),
+        digest(secret),
+        JSON.stringify(permissions),
+        budget,
+        expires,
+      );
+    });
+    return send({ id, secret, expires }, 201);
+  }
+  async function api({ req, path, url, send, base, client }) {
+    if (limited("agent:" + client, 90))
+      return send({ error: "Slow down and retry in one minute." }, 429);
+    const secret = req.headers.authorization?.match(
+      /^Bearer (vr_[\w-]{43})$/,
+    )?.[1];
+    if (!secret) return send({ error: "Bearer key required." }, 401);
+    let body = {};
+    const method = req.method;
+    if (method === "POST" || method === "PATCH") {
+      if (req.headers["content-type"]?.split(";")[0] !== "application/json")
+        return send({ error: "Use application/json." }, 415);
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        if ((size += chunk.length) > 16384)
+          return send({ error: "Payload too large." }, 413);
+        chunks.push(chunk);
+      }
+      body = JSON.parse(Buffer.concat(chunks));
+      if (!body || Array.isArray(body) || typeof body !== "object")
+        throw Error();
+    }
+    const key = sql(
+      "SELECT * FROM agentKeys WHERE hash=? AND expires>?",
+      digest(secret),
+      Date.now(),
+    )[0];
+    if (!key) return send({ error: "Invalid or expired key." }, 401);
+    const { owner } = key,
+      permissions = JSON.parse(key.permissions);
+    if (path === "/api/v1/repositories/inspect" && method === "POST") {
+      if (!permissions.includes("projects:write"))
+        return send({ error: "Requires projects:write" }, 403);
+      return send(await source.inspect(body.repository, owner));
+    }
+    const match = path.match(
+      /^\/api\/v1\/projects(?:\/([a-f0-9-]{36})(?:\/(tests|feedback|summary|collaboration))?)?$/,
+    );
+    const missing = () =>
+      send({ error: "Project or endpoint not found." }, 404);
+    if (!match) return missing();
+    const [, id, resource] = match;
+    const collab = resource === "collaboration";
+    const scope = collab
+      ? method === "GET"
+        ? "collaboration:read"
+        : ["submit", "apply", "withdraw"].includes(body.op)
+          ? "collaboration:contribute"
+          : "collaboration:manage"
+      : resource === "tests"
+        ? "tests:request"
+        : resource === "feedback"
+          ? "feedback:read"
+          : resource === "summary"
+            ? "summary:read"
+            : "projects:write";
+    if (
+      method !==
+      ((collab && method === "GET") ||
+      resource === "feedback" ||
+      resource === "summary"
+        ? "GET"
+        : resource || !id
+          ? "POST"
+          : "PATCH")
+    )
+      return send({ error: "Method not supported." }, 405);
+    if (!permissions.includes(scope))
+      return send({ error: "Requires " + scope }, 403);
+    if (collab && method === "GET") {
+      const data = boards.view(id, owner);
+      return data ? send(data) : missing();
+    }
+    const row =
+      id &&
+      !collab &&
+      sql("SELECT data FROM projects WHERE owner=? AND id=?", owner, id)[0];
+    if (id && !collab && !row) return missing();
+    if (resource === "summary")
+      return summary({ id, owner, client, send, structured: true });
+    if (resource === "feedback") {
+      const page = Number(url.searchParams.get("page") ?? 1);
+      if (!Number.isSafeInteger(page) || page < 1 || page > 1000000)
+        throw Error();
+      const read = (table) =>
+        sql(
+          "SELECT data FROM " +
+            table +
+            " WHERE id=? ORDER BY rowid DESC LIMIT 51 OFFSET ?",
+          id,
+          50 * (page - 1),
+        ).map((x) => JSON.parse(x.data));
+      const comments = read("comments"),
+        reports = read("reports");
+      return send({
+        id,
+        page,
+        nextPage: comments.length > 50 || reports.length > 50 ? page + 1 : null,
+        comments: comments
+          .slice(0, 50)
+          .map(({ message, type }) => ({ message, type })),
+        reports: reports
+          .slice(0, 50)
+          .map(({ task, notes, outcome, seconds, submitted }) => ({
+            task,
+            notes,
+            outcome,
+            seconds,
+            submitted,
+          })),
+      });
+    }
+    const ref = req.headers["idempotency-key"];
+    if (ref !== undefined && !/^[\w.-]{1,100}$/.test(ref)) throw Error();
+    const signature = digest(JSON.stringify([method, path, body]));
+    if (ref) {
+      const receipt = sql(
+        "SELECT * FROM receipts WHERE keyId=? AND ref=?",
+        key.id,
+        ref,
+      )[0];
+      if (receipt)
+        return receipt.signature === signature
+          ? send(JSON.parse(receipt.response))
+          : send({ error: "Key reused with different input." }, 409);
+    }
+    if (limited("agent-write:" + owner, 12))
+      return send({ error: "Write limit reached. Retry in a minute." }, 429);
+    function commit(fn) {
+      const result = social.atomic(() => {
+        const response = fn();
+        if (ref)
+          run(
+            "INSERT INTO receipts VALUES(?,?,?,?)",
+            key.id,
+            ref,
+            signature,
+            JSON.stringify(response),
+          );
+        return response;
+      });
+      return send(result, id ? 200 : 201);
+    }
+    if (resource === "collaboration")
+      return commit(() => boards.mutate(id, owner, body));
+    const project = row
+      ? JSON.parse(row.data)
+      : {
+          category: "Other",
+          visibility: "unlisted",
+          description: "",
+          question: "",
+          name: social.account(owner).handle,
+          cover: "",
+          demo: false,
+        };
+    if (resource === "tests") {
+      const n = body.count;
+      if (
+        !Number.isInteger(n) ||
+        n < 1 ||
+        n > 3 ||
+        Object.keys(body).length !== 1
+      )
+        return send({ error: "Use count 1–3." }, 400);
+      if (!project.question || project.visibility !== "public")
+        return send({ error: "Set a public test task first." }, 422);
+      if (key.remaining < n || social.account(owner).credits < n)
+        return send(
+          { error: "Insufficient key budget or account credits." },
+          409,
+        );
+      return commit(() => {
+        run("UPDATE agentKeys SET remaining=remaining-? WHERE id=?", n, key.id);
+        social.reserve(owner, id, n);
+        return {
+          id,
+          requested: n,
+          open: social.slots(id),
+          remaining: key.remaining - n,
+        };
+      });
+    }
+    source.apply(project, body, row ? JSON.parse(row.data) : null, owner);
+    const lengths = {
+      url: 2048,
+      title: 70,
+      description: 220,
+      category: 30,
+      question: 200,
+      visibility: 10,
+    };
+    if (!Object.keys(body).length) throw Error();
+    for (const [k, v] of Object.entries(body)) {
+      if (
+        [
+          "source",
+          "kind",
+          "development",
+          "demoInfo",
+          "remix",
+          "components",
+        ].includes(k)
+      )
+        continue;
+      if (
+        !Object.hasOwn(lengths, k) ||
+        typeof v !== "string" ||
+        v.trim().length > lengths[k]
+      )
+        return send({ error: "Invalid project field: " + k }, 400);
+      project[k] = v.trim();
+    }
+    if (
+      !project.title ||
+      !project.url ||
+      !categories.includes(project.category) ||
+      !["public", "unlisted"].includes(project.visibility)
+    )
+      return send(
+        { error: "Supply title, HTTPS URL and valid category and visibility." },
+        400,
+      );
+    const link = new URL(project.url);
+    if (
+      link.protocol !== "https:" ||
+      link.username ||
+      link.password ||
+      link.href.length > 2048
+    )
+      throw Error();
+    project.url = link.href;
+    const projectId = id || randomUUID();
+    return commit(() => {
+      save(projectId, owner, row, project);
+      return {
+        id: projectId,
+        showcase: base + "/p/" + projectId,
+        visibility: project.visibility,
+      };
+    });
+  }
+  return { manage, api };
+}

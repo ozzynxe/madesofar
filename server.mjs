@@ -1,0 +1,839 @@
+import { creations, ready } from "./creations.mjs";
+import { sources } from "./source.mjs";
+import { collaboration } from "./collaboration.mjs";
+import { agents } from "./agents.mjs";
+import { community } from "./community.mjs";
+import { capture, landingPage, frameAllowed } from "./capture.mjs";
+import { authorize, identify, github, ai, summarize } from "./services.mjs";
+import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { readFile } from "node:fs/promises";
+import { randomUUID, randomBytes } from "node:crypto";
+const origin = process.env.PUBLIC_ORIGIN;
+const quota = new Map();
+function limited(key, max, interval = 60000) {
+  const now = Date.now();
+  if (quota.size > 5000)
+    for (const [k, v] of quota) if (v.until <= now) quota.delete(k);
+  let slot = quota.get(key);
+  if (!slot || slot.until <= now) {
+    slot = { count: 0, until: now + interval };
+    quota.set(key, slot);
+  }
+  return ++slot.count > max;
+}
+const previewCache = new Map();
+const db = new DatabaseSync(process.env.DB || "vibe.sqlite");
+if (origin) db.exec("PRAGMA max_page_count=65536");
+db.exec(`CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner TEXT, login TEXT, expires INTEGER);
+CREATE TABLE IF NOT EXISTS reports(report TEXT PRIMARY KEY,id TEXT NOT NULL,data TEXT NOT NULL,image TEXT);
+CREATE INDEX IF NOT EXISTS reports_project ON reports(id);
+CREATE TABLE IF NOT EXISTS demos(id TEXT PRIMARY KEY, html TEXT);
+CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, owner TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS actions(id TEXT, owner TEXT, kind TEXT, PRIMARY KEY(id,owner,kind));
+CREATE TABLE IF NOT EXISTS comments(id TEXT, owner TEXT, data TEXT);`);
+const sql = (q, ...a) => db.prepare(q).all(...a);
+const run = (q, ...a) => db.prepare(q).run(...a);
+const social = community(db, sql, run);
+function save(key, owner, row, data, demoChanged = false) {
+  creation.saved(key, owner, row ? JSON.parse(row.data) : null, data);
+  social.update(
+    key,
+    owner,
+    row ? JSON.parse(row.data) : null,
+    data,
+    demoChanged,
+  );
+  run(
+    "insert into projects values(?,?,?) on conflict(id) do update set data=excluded.data",
+    key,
+    owner,
+    JSON.stringify(data),
+  );
+}
+async function summary({ id, owner, client, send, structured = false }) {
+  if (!ai) return send({ error: "AI summaries unavailable." }, 503);
+  const messages = sql(
+    "select data from comments where id=? order by rowid desc limit 50",
+    id,
+  ).map((c) => JSON.parse(c.data));
+  if (!messages.length) return send({ error: "No feedback yet." }, 422);
+  if (
+    origin &&
+    (limited("ai-owner:" + owner, 5, 3600000) ||
+      limited("ai-client:" + client, 10, 3600000) ||
+      limited("ai-all", 50, 86400000))
+  )
+    return send(
+      { error: "Summary limit reached. Please try again later." },
+      429,
+    );
+  try {
+    const text = await summarize(messages);
+    if (!structured) return send({ text });
+    const items = text
+      .split(/\n+/)
+      .map((line) => line.replace(/^\s*[-•*]\s*/, "").trim())
+      .filter(Boolean);
+    return send({
+      id,
+      source: "public_comments",
+      count: messages.length,
+      items,
+      text,
+    });
+  } catch {
+    return send(
+      { error: "Summary unavailable. Check the API key, model and quota." },
+      503,
+    );
+  }
+}
+
+const boards = collaboration({ db, sql, run, social });
+const creation = creations({ db, sql, run, social, landingPage });
+if (origin)
+  setInterval(
+    () =>
+      creation
+        .checkNext()
+        .catch(() => console.warn("Availability check skipped")),
+    60000,
+  ).unref();
+const source = sources({ sql, limited, creation });
+const agent = agents({
+  source,
+  boards,
+  db,
+  sql,
+  run,
+  social,
+  limited,
+  save,
+  summary,
+});
+const samples = [
+  [
+    "waves",
+    "Sonic Bloom",
+    "Mix ambient sounds for deep work and relaxation.",
+    "Music",
+    "Leo Park",
+    12,
+    128,
+    "Which sound would you add to the mix?",
+  ],
+  [
+    "habits",
+    "Daymark",
+    "A simple, colorful weekly habit tracker.",
+    "Productivity",
+    "Maya Chen",
+    47,
+    94,
+    "Is it clear how to mark a habit complete?",
+  ],
+  [
+    "timer",
+    "Stilltime",
+    "A focus timer with peaceful landscapes.",
+    "Productivity",
+    "Jon Bell",
+    11,
+    76,
+    "How does the timer feel during a work session?",
+  ],
+  [
+    "code",
+    "JSON Lens",
+    "Format and validate JSON right in your browser.",
+    "Developer tools",
+    "Ana Costa",
+    32,
+    65,
+    "",
+  ],
+  [
+    "colors",
+    "Hue Studio",
+    "Generate fresh color palettes in one click.",
+    "Design",
+    "Finn West",
+    53,
+    58,
+    "Which export formats do you need?",
+  ],
+  [
+    "game",
+    "Cloud Hop",
+    "A tiny arcade game above the clouds.",
+    "Games",
+    "Nina Fox",
+    5,
+    46,
+    "",
+  ],
+];
+for (const [
+  id,
+  title,
+  description,
+  category,
+  name,
+  avatar,
+  likes,
+  question,
+] of samples) {
+  if (sql("select id from projects where id=?", id).length) continue;
+  run(
+    "insert into projects values(?,?,?)",
+    id,
+    "seed",
+    JSON.stringify({
+      title,
+      description,
+      category,
+      name,
+      avatar,
+      likes,
+      question,
+      visibility: "public",
+      sample: true,
+    }),
+  );
+  const ideas = {
+    waves: [
+      "Add a fireplace loop.",
+      "I’d love to save a mix.",
+      "Rain and wind work well together.",
+    ],
+    habits: ["A streak counter would be useful.", "Love the weekly layout."],
+    timer: [
+      "Could we get a five minute break?",
+      "The Start button is easy to spot.",
+    ],
+    code: ["Add a copy button."],
+    colors: ["CSS variables please!", "I would use a Figma export."],
+    game: ["The jumps feel quick!"],
+  };
+  ideas[id].forEach((message, i) =>
+    run(
+      "insert into comments values(?,?,?)",
+      id,
+      "seed",
+      JSON.stringify({
+        message,
+        name: ["Ella", "Max", "Jo"][i],
+        type: i ? "General" : "Idea",
+      }),
+    ),
+  );
+}
+const types = {
+  md: "text/plain; charset=utf-8",
+  html: "text/html",
+  css: "text/css",
+  js: "text/javascript",
+  mjs: "text/javascript",
+  jpg: "image/jpeg",
+  woff2: "font/woff2",
+  svg: "image/svg+xml",
+};
+export const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost"),
+    path = url.pathname;
+  const send = (v, status = 200) => {
+    res.writeHead(status, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    });
+    res.end(JSON.stringify(v));
+  };
+  try {
+    const port = process.env.PORT || 3000;
+    const base = origin || "http://" + req.headers.host;
+    const client = req.headers["x-real-ip"] || req.socket.remoteAddress;
+    if (origin) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      if (req.headers.host !== new URL(origin).host) return send({}, 403);
+      if (path === "/health") {
+        sql("select 1");
+        return send({ ok: true });
+      }
+      if (path === "/api" && limited(client, 120))
+        return send({ error: "Please slow down and try again." }, 429);
+    }
+    if (
+      !origin &&
+      !["http://127.0.0.1:" + port, "http://localhost:" + port].includes(base)
+    )
+      return send({}, 403);
+    if (path === "/api/v1/opportunities" && req.method === "GET") {
+      if (limited("discover:" + client, 60))
+        return send({ error: "Please retry in a minute." }, 429);
+      const page = Number(url.searchParams.get("page") ?? 1);
+      if (!Number.isSafeInteger(page) || page < 1 || page > 1000000)
+        throw Error();
+      return send(boards.opportunities(page));
+    }
+    const brief = path.match(/^\/briefs\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/);
+    if (brief && req.method === "GET") {
+      const result = boards.view(brief[1], null, brief[2]);
+      return result ? send(result) : send({ error: "Brief unavailable." }, 404);
+    }
+    if (
+      req.method === "GET" &&
+      path.startsWith("/api/v1/") &&
+      source.publicApi(path, url, base, send, client)
+    )
+      return;
+    if (path.startsWith("/api/v1/"))
+      return await agent.api({ req, path, url, send, base, client });
+    if (path.startsWith("/demo/")) {
+      if (origin) return send({}, 404);
+      if (
+        req.headers["sec-fetch-dest"] !== "iframe" ||
+        req.headers["sec-fetch-site"] !== "same-origin"
+      )
+        return send({}, 403);
+      const demo = sql("select html from demos where id=?", path.slice(6))[0];
+      if (!demo) return send({}, 404);
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy":
+          "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+      });
+      return res.end(demo.html);
+    }
+    if (path != "/api" && path != "/session" && !path.startsWith("/auth/")) {
+      let file =
+        path.startsWith("/p/") ||
+        path.startsWith("/@") ||
+        ["/exchange", "/agents", "/share", "/my-projects", "/saved"].includes(
+          path,
+        ) ||
+        path == "/"
+          ? "public/index.html"
+          : "public" + path;
+      if (path == "/font.woff2")
+        file =
+          "node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2";
+      if (/^\/icons\/[a-z0-9-]+\.svg$/.test(path))
+        file = "node_modules/lucide-static" + path;
+      const mime = types[file.split(".").pop()];
+      if (!mime) return send({}, 404);
+      const data = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": mime,
+        "Content-Security-Policy":
+          "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'none'",
+      });
+      return res.end(data);
+    }
+    const rotate = () => {
+      const value = randomBytes(32).toString("hex");
+      res.setHeader(
+        "Set-Cookie",
+        (origin ? "__Host-vr=" : "vr=") +
+          value +
+          "; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000" +
+          (origin ? "; Secure" : ""),
+      );
+      return value;
+    };
+    const token =
+      req.headers.cookie?.match(
+        origin
+          ? /(?:^|; )__Host-vr=([a-f0-9]{64})\b/
+          : /(?:^|; )vr=([a-f0-9]{64})\b/,
+      )?.[1] || rotate();
+    const session = sql(
+      "select * from sessions where token=? and expires>?",
+      token,
+      Date.now(),
+    )[0];
+    const owner = session?.owner || token;
+    const redirect = (location) => {
+      res.writeHead(302, {
+        Location: location,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      });
+      res.end();
+    };
+    if (
+      path === "/api" &&
+      req.method === "GET" &&
+      url.searchParams.has("community")
+    )
+      return send(social.state(owner, url.searchParams.get("community")));
+    if (path === "/session")
+      return send({
+        login: session?.login,
+        github: github && (!!origin || base.includes("127.0.0.1")),
+        hosted: !!origin,
+        ai,
+      });
+    if (path.startsWith("/auth/")) {
+      if (!github || (!origin && !base.includes("127.0.0.1")))
+        return send({}, 404);
+      if (origin && limited("auth:" + client, 20))
+        return send({ error: "Please retry in a minute." }, 429);
+      if (path === "/auth/github" && !session)
+        return redirect(authorize(token));
+      if (path !== "/auth/callback" || session) return send({}, 403);
+      try {
+        const user = await identify(token, url.searchParams);
+        db.exec("BEGIN IMMEDIATE");
+        run(
+          "INSERT INTO creators(owner,handle) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET handle=excluded.handle",
+          user.owner,
+          user.login,
+        );
+        run(
+          "UPDATE notices SET recipient=? WHERE recipient=?",
+          user.owner,
+          owner,
+        );
+        run(
+          "UPDATE OR REPLACE testUpdates SET tester=? WHERE tester=?",
+          user.owner,
+          owner,
+        );
+        for (const table of ["projects", "comments", "actions"])
+          run(
+            "update or replace " + table + " set owner=? where owner=?",
+            user.owner,
+            owner,
+          );
+        run(
+          "insert into sessions values(?,?,?,?)",
+          rotate(),
+          user.owner,
+          user.login,
+          Date.now() + 30 * 86400000,
+        );
+        db.exec("COMMIT");
+        return redirect("/");
+      } catch {
+        if (db.isTransaction) db.exec("ROLLBACK");
+        return redirect("/?signin=failed");
+      }
+    }
+    const get = (id) => sql("select * from projects where id=?", id)[0];
+    if (
+      path === "/api" &&
+      req.method === "GET" &&
+      url.searchParams.has("board")
+    ) {
+      const board = boards.view(url.searchParams.get("board"), session?.owner);
+      return board ? send(board) : send({ error: "Board unavailable." }, 404);
+    }
+    if (req.method == "GET") {
+      const link = url.searchParams.get("id");
+      return send(
+        sql("select * from projects order by rowid desc").flatMap((row) => {
+          const { id } = row,
+            p = JSON.parse(row.data),
+            mine = row.owner === owner;
+          if (
+            !mine &&
+            p.visibility != "public" &&
+            link !== id &&
+            !sql(
+              "select id from actions where owner=? and id=? and kind=?",
+              owner,
+              id,
+              "saved",
+            ).length
+          )
+            return [];
+          const creator = social.account(row.owner);
+          const actions = sql(
+            "select kind,owner=? as mine from actions where id=?",
+            owner,
+            id,
+          );
+          return [
+            {
+              ...p,
+              id,
+              mine,
+              handle: creator?.handle,
+              photo: creator?.owner.slice(7),
+              agentReady: ready(p),
+              availability: creation.status(id),
+              remixes: creation.children(id),
+              slots: social.slots(id),
+              collaboration:
+                creator && p.visibility === "public"
+                  ? boards.summary(id, owner)
+                  : undefined,
+              tested: !!session && social.reviewed(id, owner),
+              likes:
+                (p.likes || 0) +
+                actions.filter((a) => a.kind == "liked").length,
+              ...Object.fromEntries(
+                actions.filter((a) => a.mine).map((a) => [a.kind, true]),
+              ),
+              comments: sql(
+                "select data from comments where id=? order by rowid desc",
+                id,
+              ).map((c) => JSON.parse(c.data)),
+            },
+          ];
+        }),
+      );
+    }
+    if (
+      req.method != "POST" ||
+      req.headers["content-type"] != "application/json" ||
+      (req.headers.origin && req.headers.origin !== base) ||
+      req.headers["sec-fetch-site"] === "cross-site"
+    )
+      return send({}, 403);
+    let chunks = [],
+      size = 0;
+    for await (const c of req) {
+      if ((size += c.length) > 2400000)
+        return send({ error: "Image too large" }, 413);
+      chunks.push(c);
+    }
+    const body = JSON.parse(Buffer.concat(chunks)),
+      { action, id } = body;
+    const field = (k, n, required = false) => {
+      const s = String(body[k] ?? "").trim();
+      if (s.length > n || (required && !s)) throw Error();
+      return s;
+    };
+    if (origin) {
+      const limit =
+        { capture: 4, publish: 8, testReport: 8, comment: 15, preview: 30 }[
+          action
+        ] || 40;
+      if (limited(client + ":" + action, limit) || limited("posts", 300))
+        return send({ error: "Please wait a minute and try again." }, 429);
+      if (
+        action === "publish" &&
+        (!body.url?.startsWith("https://") || body.demo)
+      )
+        return send(
+          {
+            error:
+              "Use an HTTPS app link. Standalone HTML uploads are local-only.",
+          },
+          400,
+        );
+      if (
+        ["testReport", "comment", "publish"].includes(action) &&
+        !id &&
+        db.prepare("pragma page_count").get().page_count > 65536
+      )
+        return send({ error: "Storage limit reached" }, 507);
+    }
+    if (
+      [
+        "follow",
+        "requestTests",
+        "cancelTests",
+        "editProfile",
+        "rate",
+        "readNotices",
+      ].includes(action)
+    )
+      return social.action({ body, field, owner, get, send });
+    if (["listKeys", "createKey", "revokeKey"].includes(action)) {
+      if (req.headers.origin !== base)
+        return send({ error: "Use the Agent access page." }, 403);
+      return agent.manage({ owner: session?.owner, body, send });
+    }
+    if (action === "collaboration")
+      return send(social.atomic(() => boards.mutate(id, session?.owner, body)));
+    if (action === "logout") {
+      run("delete from sessions where token=?", token);
+      rotate();
+      return send({ ok: true });
+    }
+    if (action === "capture") {
+      try {
+        return send(await capture(field("url", 2048, true)));
+      } catch {
+        return send(
+          {
+            error:
+              "Could not capture this site. Use a public HTTPS page or add a cover manually.",
+          },
+          422,
+        );
+      }
+    }
+    if (action === "summary") {
+      if (get(id)?.owner !== owner || !ai) return send({}, 403);
+      return await summary({ id, owner, client, send });
+    }
+    if (action === "inspectSource") {
+      if (!session)
+        return send(
+          { error: "Sign in with GitHub to link a repository." },
+          401,
+        );
+      return send(await source.inspect(body.repository, owner));
+    }
+    if (action === "publish") {
+      const link = new URL(field("url", 2048, true));
+      if (
+        !["http:", "https:"].includes(link.protocol) ||
+        link.username ||
+        link.password
+      )
+        throw Error();
+      const cover = field("cover", 1500000);
+      if (cover && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(cover))
+        throw Error();
+      const data = {
+        url: link.href,
+        title: field("title", 70, true),
+        description: field("description", 220),
+        name: field("name", 40) || "Guest",
+        category: field("category", 30, true),
+        question: field("question", 200),
+        visibility: body.visibility === "public" ? "public" : "unlisted",
+        cover,
+      };
+      if (id && get(id)?.owner !== owner) return send({}, 403);
+      source.apply(
+        data,
+        body,
+        id ? JSON.parse(get(id).data) : null,
+        session?.owner,
+      );
+      const key = id || randomUUID();
+      const html = field("demo", 400000);
+      data.demo =
+        !!html ||
+        (!body.removeDemo &&
+          !!sql("select id from demos where id=?", key).length);
+      const testers = body.testers ?? 0;
+      if (
+        testers !== 0 &&
+        (!session ||
+          !Number.isInteger(testers) ||
+          testers < 1 ||
+          testers > 3 ||
+          testers > social.account(owner).credits ||
+          !data.question ||
+          data.visibility !== "public")
+      )
+        return send(
+          { error: "Choose a public task and an available number of credits." },
+          400,
+        );
+      social.atomic(() => {
+        save(key, owner, id ? get(id) : null, data, !!html);
+        if (html) run("insert or replace into demos values(?,?)", key, html);
+        else if (!data.demo) run("delete from demos where id=?", key);
+        if (testers) social.reserve(owner, key, testers);
+      });
+      return send({ id: key });
+    }
+    const row = get(id);
+    if (!row) return send({}, 404);
+    if (action === "preview") {
+      const project = JSON.parse(row.data);
+      project.url = project.demoInfo?.url || project.url;
+      if (!project.url || project.demo) return send({}, 400);
+      const key = JSON.stringify([base, project.url, !!project.cover]);
+      const cached = previewCache.get(key);
+      if (cached?.expires > Date.now()) return send(cached.result);
+      try {
+        const landing = await landingPage(project.url);
+        creation.record(id, project.url, true);
+        const result = {
+          mode: frameAllowed(landing.file.headers, base) ? "live" : "external",
+        };
+        if (result.mode === "external" && !project.cover) {
+          try {
+            result.image = (await capture(project.url, landing)).cover;
+          } catch {
+            return send(result);
+          }
+        }
+        if (previewCache.size >= 64)
+          previewCache.delete(previewCache.keys().next().value);
+        previewCache.set(key, { result, expires: Date.now() + 300000 });
+        return send(result);
+      } catch {
+        if (!creation.status(id)) creation.record(id, project.url, false);
+        return send({ mode: "unknown" });
+      }
+    }
+    if (action === "testReport") {
+      const project = JSON.parse(row.data);
+      if (project.sample) return send({}, 403);
+      const outcome = field("outcome", 20, true);
+      if (!["Completed", "Got stuck", "Stopped early"].includes(outcome))
+        return send({}, 400);
+      const notes = body.notes;
+      if (!Array.isArray(notes) || !notes.length || notes.length > 20)
+        return send({}, 400);
+      const image = field("image", 900000);
+      if (image && !/^data:image[\/]jpeg;base64,[a-zA-Z0-9+/=]+$/.test(image))
+        return send({}, 400);
+      const pin = body.pin;
+      if (
+        pin &&
+        (!image ||
+          !Array.isArray(pin) ||
+          pin.length !== 2 ||
+          !pin.every((v) => Number.isFinite(v) && v >= 0 && v <= 100))
+      )
+        return send({}, 400);
+      const seconds = Number(body.seconds);
+      if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800)
+        return send({}, 400);
+      const data = {
+        task: field("task", 200, true),
+        name: field("name", 40) || "Anonymous",
+        outcome,
+        seconds,
+        submitted: Date.now(),
+        pin,
+        hasImage: !!image,
+        notes: notes.map((n) => {
+          if (
+            !["Issue", "Suggestion", "Worked well", "Observation"].includes(
+              n.kind,
+            ) ||
+            typeof n.text !== "string" ||
+            !n.text.trim() ||
+            n.text.length > 1000 ||
+            !Number.isInteger(n.at) ||
+            n.at < 0 ||
+            n.at > seconds
+          )
+            throw Error();
+          return { kind: n.kind, text: n.text.trim(), at: n.at };
+        }),
+      };
+      const report = randomUUID();
+      const accepted = social.atomic(() => {
+        if (
+          !social.submit(
+            id,
+            row.owner,
+            owner,
+            report,
+            project,
+            body.exchange === true,
+          )
+        )
+          return false;
+        run(
+          "insert into reports values(?,?,?,?)",
+          report,
+          id,
+          JSON.stringify(data),
+          image,
+        );
+        return true;
+      });
+      if (!accepted)
+        return send(
+          {
+            error:
+              "This exchange slot is no longer available. Uncheck the credit option to send as ordinary feedback.",
+          },
+          409,
+        );
+      return send({ ok: true });
+    }
+    if (action === "reports" || action === "evidence") {
+      if (row.owner !== owner) return send({}, 403);
+      if (action === "evidence") {
+        const evidence = sql(
+          "select image from reports where report=? and id=?",
+          field("report", 36, true),
+          id,
+        )[0];
+        return evidence ? send(evidence) : send({}, 404);
+      }
+      return send(
+        sql(
+          "select r.report,r.data,v.rating,v.report IS NOT NULL as exchange from reports r left join reviews v on v.report=r.report where r.id=? order by r.rowid desc",
+          id,
+        ).map((r) => ({
+          report: r.report,
+          exchange: r.exchange,
+          rating: r.rating,
+          ...JSON.parse(r.data),
+        })),
+      );
+    }
+    if (action === "delete" && row.owner === owner) {
+      social.atomic(() => {
+        social.remove(id, owner);
+        run("DELETE FROM boards WHERE id=?", id);
+        for (const table of [
+          "projects",
+          "comments",
+          "actions",
+          "availability",
+          "remixPublished",
+          "demos",
+          "reports",
+        ])
+          run("delete from " + table + " where id=?", id);
+      });
+    } else if (["liked", "saved"].includes(action)) {
+      if (
+        !run(
+          "delete from actions where id=? and owner=? and kind=?",
+          id,
+          owner,
+          action,
+        ).changes
+      ) {
+        run("insert into actions values(?,?,?)", id, owner, action);
+        if (action === "saved")
+          social.notify(
+            row.owner,
+            id,
+            "Someone saved " + JSON.parse(row.data).title,
+            owner,
+          );
+      }
+    } else if (action === "comment") {
+      run(
+        "insert into comments values(?,?,?)",
+        id,
+        owner,
+        JSON.stringify({
+          name: field("name", 40) || "Guest",
+          type: field("type", 30, true),
+          message: field("message", 1200, true),
+        }),
+      );
+      social.notify(
+        row.owner,
+        id,
+        (body.type === "Bug" ? "New bug report on " : "New comment on ") +
+          JSON.parse(row.data).title,
+        owner,
+      );
+    } else return send({}, 403);
+    send({ ok: true });
+  } catch (e) {
+    if (e.sourceStatus) return send({ error: e.message }, e.sourceStatus);
+    if (e.collaborationError)
+      return send({ error: e.message }, e.collaborationError);
+    if (e.code == "ENOENT") return send({}, 404);
+    send({ error: "Check the URL and form fields and try again." }, 400);
+  }
+}).listen(
+  Number(process.env.PORT || 3000),
+  origin ? "0.0.0.0" : "127.0.0.1",
+  () => console.log("VibeRepo ready"),
+);

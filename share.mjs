@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { spawnSync } from "node:child_process";
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    ...Object.fromEntries(
+      [
+        "title",
+        "description",
+        "question",
+        "category",
+        "kind",
+        "repository",
+        "from",
+        "revision",
+        "changes",
+      ].map((k) => [k, { type: "string" }]),
+    ),
+    local: { type: "boolean" },
+    print: { type: "boolean" },
+    help: { type: "boolean" },
+  },
+});
+if (values.help || !positionals.length) {
+  console.log(
+    "Usage: viberepo-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
+  );
+  process.exit(values.help ? 0 : 1);
+}
+const url = new URL(positionals[0]);
+if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
+  throw Error("Provide a web URL without credentials");
+const { print, help, local, ...fields } = values;
+if (!local && url.protocol !== "https:")
+  throw Error("Production requires a public HTTPS URL.");
+for (const [k, max] of Object.entries({
+  title: 70,
+  description: 220,
+  question: 200,
+  url: 2048,
+}))
+  if ((k === "url" ? url.href : fields[k] || "").length > max)
+    throw Error(k + " exceeds " + max + " characters");
+if (
+  fields.category &&
+  ![
+    "Productivity",
+    "Design",
+    "Developer tools",
+    "Music",
+    "Games",
+    "Other",
+  ].includes(fields.category)
+)
+  throw Error("Invalid category");
+if (fields.kind || fields.repository) {
+  const { kinds, normalizeRepo } = await import("./source.mjs");
+  if (fields.kind && !kinds.includes(fields.kind))
+    throw Error("Invalid creation type");
+  if (fields.repository) fields.repository = normalizeRepo(fields.repository);
+}
+if (fields.from || fields.revision || fields.changes) {
+  if (
+    !/^[a-f0-9-]{36}$/.test(fields.from || "") ||
+    !/^[a-f0-9]{40}$/.test(fields.revision || "") ||
+    (fields.changes || "").length > 600
+  )
+    throw Error(
+      "Supply the original project ID, pinned revision and up to 600 characters of changes.",
+    );
+}
+const port = Number(process.env.PORT || 3000);
+const link =
+  (local ? "http://127.0.0.1:" + port : "https://viberepo.linclaw-labs.com") +
+  "/share#share?" +
+  new URLSearchParams({ url: url.href, ...fields });
+if (print || process.platform === "win32") console.log(link);
+else {
+  const result = spawnSync(
+    process.platform === "darwin" ? "open" : "xdg-open",
+    [link],
+  );
+  if (result.status !== 0) console.log(link);
+}
