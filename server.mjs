@@ -330,8 +330,7 @@ export const server = createServer(async (req, res) => {
       const ancestors = req.url === homePreview ? "'self'" : "'none'";
       res.writeHead(200, {
         "Content-Type": mime,
-        "Content-Security-Policy":
-          `default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors ${ancestors}; base-uri 'none'`,
+        "Content-Security-Policy": `default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors ${ancestors}; base-uri 'none'`,
       });
       return res.end(data);
     }
@@ -618,6 +617,20 @@ export const server = createServer(async (req, res) => {
         !!html ||
         (!body.removeDemo &&
           !!sql("select id from demos where id=?", key).length);
+      const opportunity = body.opportunity;
+      if (
+        opportunity !== undefined &&
+        (id ||
+          !session ||
+          data.visibility !== "public" ||
+          !opportunity ||
+          typeof opportunity !== "object" ||
+          Array.isArray(opportunity))
+      )
+        return send(
+          { error: "Post a brief with a new public project while signed in." },
+          400,
+        );
       const testers = body.testers ?? 0;
       if (
         testers !== 0 &&
@@ -638,6 +651,10 @@ export const server = createServer(async (req, res) => {
         if (html) run("insert or replace into demos values(?,?)", key, html);
         else if (!data.demo) run("delete from demos where id=?", key);
         if (testers) social.reserve(owner, key, testers);
+        if (opportunity) {
+          boards.mutate(key, owner, { op: "settings", enabled: true });
+          boards.mutate(key, owner, { ...opportunity, op: "create" });
+        }
       });
       return send({ id: key });
     }

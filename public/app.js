@@ -1,3 +1,4 @@
+import { shareFlow } from "./share-flow.mjs";
 import { fillMetadata, homePreview, isHome } from "./preview.mjs";
 import { extras, extraValues, creationSections } from "./creation.js";
 import { ranker } from "./discovery.mjs";
@@ -306,7 +307,7 @@ function render() {
  <div class="visionLabel">${i("git-fork")} Open collaboration for AI builders</div>
  <h1>Build on what<br>others have built.</h1>
  <p>Discover working software. Remix it with your AI agent. <br>Share what you create and help others build on it.</p>
- <div class="heroActions"><a href="#creations" class="primary">Explore creations ${i("arrow-down")}</a>${btn("publish", i("plus") + "Share your creation", "shareHero")}</div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}</article>`
+ <div class="heroActions"><a href="#creations" class="primary">Explore creations ${i("arrow-down")}</a>${btn("publish", i("plus") + "Share your creation", "shareHero")}</div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}${btn("agentShare", "Share through my agent", "tourLink agentShortcut")}</article>`
       : `<article><canvas></canvas><h1>${view}</h1>
  <p>${view === "Saved" ? "Your bookmarked projects." : "Manage your showcases and review feedback."}</p>
  ${search}</article>`) +
@@ -468,7 +469,9 @@ function paint() {
 function detail(p) {
   const demoUrl = p.demoInfo?.url || p.url;
   const home = !p.demo && isHome(demoUrl, location.origin);
-  const canPreview = home ? window === window.top : demoUrl.startsWith("https:");
+  const canPreview = home
+    ? window === window.top
+    : demoUrl.startsWith("https:");
   const hasBoard = !!(
     p.collaboration &&
     (p.mine ||
@@ -636,7 +639,8 @@ function livePreview(p) {
       btn("reset", i("rotate-ccw") + "Reload") +
       '</div><iframe title="Live app" referrerpolicy="no-referrer" ' +
       (home ? "" : 'sandbox="allow-scripts" credentialless ') +
-      'src="' + (home ? homePreview : p.demo ? "/demo/" + p.id : e(p.url)) +
+      'src="' +
+      (home ? homePreview : p.demo ? "/demo/" + p.id : e(p.url)) +
       '"></iframe><aside>' +
       (p.demo
         ? "Use sample data only. Reload to reset the demo."
@@ -649,9 +653,7 @@ function editor(p = {}) {
   document.body.append($("#toast"));
   cover = p.cover || "";
   modal.innerHTML = `<div class="row"><h2 id="modalHeading">${p.draft ? "Review project" : p.id ? "Edit project" : "Share project"}</h2>${btn("close", i("x"), "", "Close")}</div>
- ${p.draft ? "<aside>Review your agent’s draft. Check the URL before generating a preview. Nothing has been published.</aside>" : ""}
  ${!session.login && session.github ? '<a class="agentLink" id="draftLogin" href="/auth/github">Sign in with GitHub to publish under your profile →</a>' : ""}
- ${!p.id && !p.draft ? "<aside>Start with a working URL and a name. Generate a preview to fill in the description and cover. Everything else is optional.</aside>" : ""}
  <form id="editor">${[
    ["url", "App URL", 2048, "https://myapp.com"],
    ["title", "Project name", 70, "My app"],
@@ -840,6 +842,7 @@ function editor(p = {}) {
       fillMetadata(f.elements, result);
       cover = result.cover;
       refreshCover();
+      await f.captured?.(result);
       status.textContent = "Review your cover and details before publishing.";
     } catch (err) {
       status.textContent = err.message;
@@ -872,6 +875,24 @@ function editor(p = {}) {
       lock(false);
     }
   };
+  if (!p.id) {
+    f.clearCapture = () => {
+      cover = "";
+      refreshCover();
+      status.textContent = "";
+    };
+    shareFlow({
+      f,
+      p,
+      login,
+      session,
+      credits: community.credits || 0,
+      e,
+      i,
+      capture,
+      getCover: () => cover,
+    });
+  }
   modal.showModal();
 }
 document.onsubmit = async (ev) => {
@@ -906,19 +927,38 @@ document.onsubmit = async (ev) => {
           ...d,
           ...extraValues(f, f.creation, d),
           source: f.getSource(),
+          opportunity: f.job?.(),
           testers: Number(d.testers || 0),
           cover,
           demo,
           id: f.dataset.id,
         });
       } finally {
-        submit.disabled = false;
+        if (!r) submit.disabled = false;
       }
       history.pushState(null, "", "/p/" + r.id);
-      await load();
+      try {
+        await load();
+      } catch {
+        location.reload();
+        return;
+      }
       render();
       scrollTo(0, 0);
-      toast("Showcase saved");
+      if (f.dataset.id) toast("Showcase saved");
+      else {
+        const panel = document.createElement("section");
+        panel.className = "publishedNext";
+        panel.innerHTML = `<div><strong>${i("check")} Your project is ${d.visibility === "public" ? "public" : "unlisted"}</strong>
+          <p>Share the link so people can try it and leave feedback.${Number(d.testers) ? " Your tester request is in Exchange." : ""}${f.job?.() ? " Your collaboration brief is open." : ""}</p></div>
+          <div>${btn("copy", i("link") + "Copy link", "primary")}
+          ${f.job?.() ? '<button class="soft" type="button" id="seeTask">View opportunity</button>' : community.me && d.visibility === "public" && d.question && !Number(d.testers) ? '<a href="/exchange">Request testers →</a>' : ""}
+          ${btn("dismissNext", i("x"), "", "Dismiss")}</div>`;
+        main.prepend(panel);
+        const copy = main.querySelector('.back [data-a="copy"]');
+        if (copy) copy.style.display = "none";
+        if ($("#seeTask")) $("#seeTask").onclick = () => $(".improve")?.click();
+      }
     } else {
       await post("comment", { ...d, id: active.id });
       await load();
@@ -946,6 +986,7 @@ document.onsubmit = async (ev) => {
     toast(err.message);
     if (modal.open) {
       modal.append($("#toast"));
+      if (f.id === "editor") f.retry?.();
       if (f.id === "editor" && d.repository) {
         for (const x of f.querySelectorAll(".extras,.sourceForm"))
           x.open = true;
@@ -1101,8 +1142,13 @@ document.onclick = async (ev) => {
         "Build your first remix",
         `<div class="guideSteps"><h3>1 · Find a starting point</h3><p>Describe what you want to build. Open a remixable creation and try its demo.</p><h3>2 · Work with your agent</h3><p>Choose Remix, describe your idea and copy the instructions into your coding agent. Check the license and test your version locally.</p><h3>3 · Share your version</h3><p>Use the publishing link from the instructions. Add your own URL and describe what changed. The original creator gets credit automatically.</p><a href="/?feed=remix" class="primary">Explore remixable creations</a><a href="/share">Share an original project →</a></div>`,
       );
+    if (a === "agentShare") editor({ visibility: "unlisted", agent: true });
     if (a === "publish") editor({ visibility: "unlisted" });
     if (a === "edit") editor(active);
+    if (a === "dismissNext") {
+      $(".publishedNext")?.remove();
+      $('.back [data-a="copy"]').style.display = "";
+    }
     if (a === "close") modal.close();
     if (a === "copy") {
       await navigator.clipboard.writeText(location.href);
@@ -1186,7 +1232,21 @@ if (location.hash.startsWith("#share?")) {
     "repository",
   ])
     draft[key] = params.get(key) || "";
-  for (const key of ["from", "revision", "changes"])
+  for (const key of [
+    "from",
+    "revision",
+    "changes",
+    "goals",
+    "jobTitle",
+    "role",
+    "objective",
+    "criteria",
+    "constraints",
+    "dev_stack",
+    "dev_install",
+    "dev_start",
+    "dev_test",
+  ])
     draft[key] = params.get(key) || "";
   editor(draft);
 } else if (location.pathname === "/share") {

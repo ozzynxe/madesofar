@@ -15,6 +15,16 @@ const { values, positionals } = parseArgs({
         "from",
         "revision",
         "changes",
+        "goals",
+        "jobTitle",
+        "role",
+        "objective",
+        "criteria",
+        "constraints",
+        "dev_stack",
+        "dev_install",
+        "dev_start",
+        "dev_test",
       ].map((k) => [k, { type: "string" }]),
     ),
     local: { type: "boolean" },
@@ -24,7 +34,7 @@ const { values, positionals } = parseArgs({
 });
 if (values.help || !positionals.length) {
   console.log(
-    "Usage: viberepo-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
+    "Usage: viberepo-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--goals feedback,testers,collaborate,remix,showcase] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
   );
   process.exit(values.help ? 0 : 1);
 }
@@ -39,6 +49,15 @@ for (const [k, max] of Object.entries({
   description: 220,
   question: 200,
   url: 2048,
+  jobTitle: 90,
+  role: 50,
+  objective: 1000,
+  criteria: 1000,
+  constraints: 600,
+  dev_stack: 160,
+  dev_install: 500,
+  dev_start: 500,
+  dev_test: 500,
 }))
   if ((k === "url" ? url.href : fields[k] || "").length > max)
     throw Error(k + " exceeds " + max + " characters");
@@ -54,6 +73,18 @@ if (
   ].includes(fields.category)
 )
   throw Error("Invalid category");
+if (
+  fields.goals &&
+  fields.goals
+    .split(",")
+    .some(
+      (key) =>
+        !["feedback", "testers", "collaborate", "remix", "showcase"].includes(
+          key,
+        ),
+    )
+)
+  throw Error("Invalid sharing goal");
 if (fields.kind || fields.repository) {
   const { kinds, normalizeRepo } = await import("./source.mjs");
   if (fields.kind && !kinds.includes(fields.kind))

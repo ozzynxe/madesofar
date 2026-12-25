@@ -121,9 +121,18 @@ the fields with URLSearchParams. Return a clickable link to the creator.
 
     const fields = new URLSearchParams({
       url: "https://example.org", title: "Example", kind: "Application", category: "Other",
-      description: "A sample project.", question: "Can you find the help page?"
+      goals: "feedback", description: "A sample project.", question: "Can you find the help page?"
     });
     const link = "https://viberepo.linclaw-labs.com/share#share?" + fields;
+
+Set goals to a comma-separated selection of feedback, testers, collaborate,
+remix and showcase. Only include goals the creator requested. For collaborate,
+suggest jobTitle (90 characters), role (50), objective (1000), criteria (1000)
+and optional constraints (600). For remix, include the requested public
+repository URL in repository and suggest dev_stack (160), dev_install,
+dev_start and dev_test (500 each). Use the actual project instructions.
+Never include credentials. A remix invitation differs from the from and
+revision fields used to credit a parent when publishing a derivative.
 
 Opening this link does not publish. The fragment is visible to anyone given
 the link. The form defaults to unlisted and zero testers. Never infer consent
@@ -132,11 +141,15 @@ opened by anyone who has them.
 
 ## Browser workflow
 
-Open the draft. If needed, use the GitHub sign-in link before generating a
+Open the draft or go to /share, enter the URL and choose goals. Select
+Back from setup to change goals. If needed, sign in with GitHub before generating a
 cover. Text fields survive sign-in in this tab. Verify App URL, Project name,
 Short description, Category and Test task. Generate preview only for a public
 URL. Choose Visibility. For a public project with a task, signed-in owners
-can choose Request testers (1 credit each). When authorized, select Publish
+can choose Request testers (1 credit each). Check any suggested repository
+and confirm the license and invitation explicitly. Review any public
+collaboration brief. Select Review project and verify visibility, task,
+credit cost, source and attribution. When authorized, select Publish
 project once. Return the resulting /p/{id} link. For existing builds use
 My projects at /my-projects, open the project and choose Edit. Use /exchange to request
 testers or cancel unfilled requests. Private reports are on the owner view.

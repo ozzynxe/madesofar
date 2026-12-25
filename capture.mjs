@@ -146,6 +146,7 @@ export async function capture(url, landing) {
       return {
         title: String(result.title).slice(0, 70),
         description: String(result.description).slice(0, 220),
+        repository: suggestedRepository(result.repository),
         cover: result.cover,
       };
     }
@@ -214,6 +215,9 @@ export async function capture(url, landing) {
           'meta[name="' + k + '"],meta[property="' + k + '"]',
         )?.content;
       return {
+        repository: Array.from(document.links, (a) => a.href).find((href) =>
+          /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(href),
+        ),
         title:
           meta("og:title") ||
           document.title ||
@@ -236,6 +240,7 @@ export async function capture(url, landing) {
       timeout: 3500,
     });
     return {
+      repository: suggestedRepository(info.repository),
       title: clean(info.title, 70),
       description: clean(info.description, 220),
       cover: "data:image/jpeg;base64," + jpeg.toString("base64"),
@@ -244,4 +249,14 @@ export async function capture(url, landing) {
     await browser?.close().catch(() => {});
     busy = false;
   }
+}
+
+// A public page link is a suggestion only. Publishing still requires a
+// separate GitHub lookup and the creator's explicit source confirmation.
+export function suggestedRepository(value) {
+  return typeof value === "string" &&
+    value.length <= 170 &&
+    /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(value)
+    ? value.replace(/\/$/, "")
+    : "";
 }

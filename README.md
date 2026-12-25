@@ -12,9 +12,15 @@ Use Node 22.21 or newer. The local demo includes sample projects and works witho
 Open http://127.0.0.1:3000. Use the same browser and hostname to retain local ownership. Back up vibe.sqlite before moving the app. Tests use an in-memory database on port 31769 and simulate external providers.
 
     npm test
-    npm run share -- https://example.com --question 'Is the first step clear?' --print
+    npm run share -- https://example.com --goals feedback,collaborate --question 'Is the first step clear?' --print
 
 ## Publishing
+
+Open /share and enter the deployed URL. Choose feedback, testers, collaborators, remixes or a showcase. Generate a cover or enter details manually. Review the project before publishing. The default is unlisted and spends no credits. Guests can share for feedback from the same browser.
+
+Requesting testers, opening a collaboration opportunity and inviting remixes require a signed-in creator and a public listing. Review the proposed task, success criteria, credit count and source permissions. New collaboration briefs and tester reservations are saved in the same transaction as the listing. Existing projects still use their Collaboration and Exchange controls.
+
+Category, question and brief suggestions use local rules and editable templates. A GitHub link found on a captured page is only a suggestion. The creator must check and confirm the repository and explicitly invite remixes.
 
 Share project accepts a URL. Generate preview visits a public HTTPS page using Chrome, extracts its title and description or visible text, and takes a screenshot. Network restrictions, login screens, dynamic content or bot checks can interfere. Review the draft and use a manual cover if needed. Avoid sensitive URLs and material. Published links only work on this machine while the server is local.
 

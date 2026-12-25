@@ -61,9 +61,15 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
   for (const path of ["/", "/share", "/?preview=home&extra=1", homePreview]) {
     const res = await request(path);
     assert.equal(res.status, 200);
-    assert.ok(res.headers.get("content-security-policy").includes(
-      path === homePreview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
-    ));
+    assert.ok(
+      res.headers
+        .get("content-security-policy")
+        .includes(
+          path === homePreview
+            ? "frame-ancestors 'self'"
+            : "frame-ancestors 'none'",
+        ),
+    );
   }
   const session = (r) => r.headers.get("set-cookie").split(";")[0];
   const guest = session(await request("/session"));
@@ -759,6 +765,62 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
       assert.equal((await project(user)).slots, 0);
     },
   );
+  await t.test(
+    "publish a brief and request testers together or roll back both",
+    async () => {
+      const post = (who, data) =>
+        request("/api", who, { action: "publish", ...data });
+      const body = {
+        url: "https://example.org",
+        title: "Sprint launch",
+        category: "Design",
+        visibility: "public",
+        testers: 1,
+        question: "Try the editor",
+        opportunity: {
+          title: "Improve the editor",
+          role: "Designer",
+          objective: "Simplify navigation",
+          criteria: "One click to save",
+        },
+      };
+      const credits = async () =>
+        (await (await request("/api?community=", user)).json()).credits;
+      const before = await credits();
+      assert.equal((await post(guest, body)).status, 400);
+      assert.equal(
+        (await post(user, { ...body, visibility: "unlisted" })).status,
+        400,
+      );
+      assert.equal((await post(user, { ...body, id })).status, 400);
+      assert.equal(
+        (
+          await post(user, {
+            ...body,
+            opportunity: { ...body.opportunity, criteria: "" },
+          })
+        ).status,
+        400,
+      );
+      assert.equal(await credits(), before);
+      const list = async () =>
+        (await (await request("/api")).json()).filter(
+          (x) => x.title === body.title,
+        );
+      assert.equal((await list()).length, 0);
+      const saved = await post(user, body);
+      assert.equal(saved.status, 200);
+      const key = (await saved.json()).id;
+      const [item] = await list();
+      assert.equal(item.id, key);
+      assert.equal(item.slots, 1);
+      assert.equal(item.collaboration.open, 1);
+      assert.equal(await credits(), before - 1);
+      const board = await (await request("/api?board=" + key)).json();
+      assert.equal(board.tasks[0].title, body.opportunity.title);
+      assert.equal(board.tasks[0].criteria, body.opportunity.criteria);
+    },
+  );
   await request("/api", user, { action: "logout" });
   assert.equal((await project(user)).mine, false);
 });
@@ -878,7 +940,13 @@ test("natural-language search combines readiness, licensing and related terms", 
 test("only the exact homepage gets the first-party preview", () => {
   const origin = "https://example.org";
   assert.ok(isHome(origin + "/", origin));
-  for (const suffix of [".invalid/", "@other.org/", "/share", "/?next=x", "/#share"]) {
+  for (const suffix of [
+    ".invalid/",
+    "@other.org/",
+    "/share",
+    "/?next=x",
+    "/#share",
+  ]) {
     assert.equal(isHome(origin + suffix, origin), false);
   }
 });
@@ -892,4 +960,38 @@ test("capture fills blanks and respects the latest title and description", () =>
   fillMetadata(fields, { title: "New title", description: "Second" });
   assert.equal(fields.title.value, "New title");
   assert.equal(fields.description.value, "First");
+});
+
+import {
+  suggestCategory,
+  suggestions,
+  agentPrompt,
+} from "./public/share-flow.mjs";
+import { suggestedRepository } from "./capture.mjs";
+test("sharing suggestions are editable, bounded and category-specific", () => {
+  assert.equal(suggestCategory("a puzzle game"), "Games");
+  assert.equal(suggestCategory("a coding tool"), "Developer tools");
+  assert.equal(suggestCategory("unknown"), "Other");
+  const task = suggestions("x".repeat(70), "Games");
+  assert.match(task.question, /round/);
+  assert.ok(task.jobTitle.length <= 90 && task.criteria && task.role);
+  const prompt = agentPrompt("https://example.org", "https://example.org/app", [
+    "feedback",
+    "collaborate",
+  ]);
+  assert.match(prompt, /feedback, collaborate/);
+  assert.match(prompt, /Do not publish/);
+});
+test("source hints accept only direct public GitHub repository links", () => {
+  assert.equal(
+    suggestedRepository("https://github.com/alice/demo/"),
+    "https://github.com/alice/demo",
+  );
+  for (const v of [
+    "https://github.com.invalid/alice/demo",
+    "https://github.com/alice/demo?secret=x",
+    "https://github.com/alice/demo/issues",
+    undefined,
+  ])
+    assert.equal(suggestedRepository(v), "");
 });

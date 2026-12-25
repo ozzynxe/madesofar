@@ -9,6 +9,8 @@ Run the local VibeRepo CLI from this checkout using separate, safely quoted argu
 
     node share.mjs https://example.com --title 'Name' --description 'What it does.' --question 'What would you change?' --category 'Design' --print
 
+Pass --goals with the creator's requested comma-separated goals (feedback, testers, collaborate, remix, showcase). For collaboration, optionally suggest --jobTitle, --role, --objective, --criteria and --constraints. For remix invitations, provide --dev_stack, --dev_install, --dev_start and --dev_test from the project. Have the creator check the draft, review the credit cost and confirm the license before publication.
+
 Use --local only for local development. Use --kind for Application, Component, Template, Integration, Agent skill, Automation, Game or Experiment. Include --repository only for a public GitHub URL the user wants linked. Drafts never confirm the source or invite remixes automatically. Return the production draft link to the creator. They can generate the cover and review visibility before publishing. For authorized updates, tester requests and feedback, consult https://viberepo.linclaw-labs.com/agents.md. The draft is unlisted by default. Never claim that a draft is a published showcase.
 
 For a remix, retain the original VibeRepo project ID and source revision via --from and --revision and use --changes for the actual improvements. Share the new working URL. Confirm reuse rights, preserve license notices and do not silently omit credit.

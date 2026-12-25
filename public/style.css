@@ -2057,3 +2057,282 @@ footer {
     width: 14px;
   }
 }
+
+/* Guided publication */
+dialog:has(.flowProgress) {
+  width: min(546px, 94%);
+}
+#modalHeading:focus {
+  outline: none;
+}
+.sharePage,
+.goalList,
+.flowJob,
+.agentHelp[open] {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.sharePage > *,
+.flowFooter > *,
+#editor:has(.flowProgress) {
+  min-width: 0;
+}
+.flowProgress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--purple);
+  font-weight: 700;
+  font-size: 13px;
+}
+.flowProgress span {
+  margin-right: 6px;
+}
+.flowProgress b {
+  height: 4px;
+  background: #ebe8f5;
+  flex: 1;
+  border-radius: 4px;
+}
+.flowProgress .done {
+  background: var(--purple);
+}
+.flowNext {
+  padding: 12px 18px;
+  border-radius: 12px;
+  color: white;
+  background: var(--purple);
+}
+.flowNext:hover {
+  background: #5630cf;
+  color: white;
+}
+.flowFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.flowFooter button.primary {
+  width: auto;
+}
+.flowError {
+  color: #b02045;
+  font-weight: 600;
+}
+.flowError:empty {
+  display: none;
+}
+.agentHelp {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.agentHelp summary {
+  color: var(--purple);
+  font-weight: 700;
+  cursor: pointer;
+}
+.agentHelp textarea {
+  font-size: 14px;
+  min-height: 130px;
+}
+.goalList {
+  gap: 8px;
+}
+.goalList label {
+  display: grid;
+  grid-template-columns: 24px 1fr 20px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.goalList label:has(:checked) {
+  background: #f6f3ff;
+  border-color: #997df0;
+}
+.goalList i {
+  color: var(--purple);
+  width: 21px;
+  height: 21px;
+}
+.goalList input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--purple);
+  margin: 0;
+}
+.goalList small,
+.shareCard small {
+  padding: 0;
+  background: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: #655f75;
+  margin-top: 2px;
+}
+.flowJob {
+  border: 1px solid #dcd4fb;
+  padding: 14px;
+  border-radius: 14px;
+  margin: 0;
+  background: #fbfaff;
+}
+.flowJob legend {
+  font-weight: 700;
+  color: #5436b6;
+}
+.sharePage aside {
+  line-height: 1.45;
+}
+.sharePage dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  font-size: 14px;
+  margin: 0;
+}
+.sharePage dt {
+  font-weight: 700;
+}
+.sharePage dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.shareCard {
+  padding: 14px;
+  background: #f6f4fc;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.shareCard img {
+  width: 100%;
+  max-height: 190px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 10px;
+}
+.shareCard h3 {
+  margin: 6px 0;
+  font-size: 21px;
+}
+.shareCard p {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.publishedNext,
+.publishedNext > div:last-child,
+.publishedNext strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.publishedNext {
+  background: #f2efff;
+  border: 1px solid #d9cffc;
+  border-radius: 16px;
+  padding: 18px;
+  justify-content: space-between;
+  margin: 18px 0;
+}
+.publishedNext strong {
+  color: #5538bd;
+}
+.publishedNext p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+@media (max-width: 520px) {
+  .sharePage .pair {
+    grid-template-columns: 1fr;
+  }
+  .sharePage dl {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .sharePage dd {
+    margin-bottom: 8px;
+  }
+  .goalList label {
+    padding: 10px;
+    gap: 6px;
+  }
+  .flowNext {
+    white-space: normal;
+  }
+}
+
+.agentShortcut {
+  margin-left: 16px;
+}
+.sharePage .draftSummary {
+  overflow-wrap: anywhere;
+  color: #604aa0;
+}
+.sharePage textarea[name="description"],
+.sharePage textarea[name="question"] {
+  min-height: 72px;
+  line-height: 1.4;
+}
+.sharePage .generate {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sharePage .goalList label {
+  padding: 10px 12px;
+}
+.sharePage .captureHint {
+  font-size: 13px;
+}
+.sharePage .manual {
+  color: var(--purple);
+}
+.sharePage .agentHelp[open] {
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .agentShortcut {
+    margin-left: 4px;
+  }
+  .vision .tourLink {
+    font-size: 12px;
+  }
+  .sharePage .goalList label {
+    padding: 9px;
+  }
+  .flowFooter {
+    gap: 8px;
+  }
+}
+dialog:has(.flowProgress) > .row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+dialog:has(.flowProgress) > .row button {
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+@media (max-width: 520px) {
+  dialog:has(.flowProgress) {
+    padding: 18px;
+  }
+  dialog:has(.flowProgress) h2 {
+    font-size: 20px;
+    line-height: 1.16;
+  }
+  dialog:has(.flowProgress) > .row {
+    margin-bottom: 12px;
+  }
+  .sharePage {
+    gap: 11px;
+  }
+}
