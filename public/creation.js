@@ -173,10 +173,10 @@ export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
   const source = left.querySelector(".sourcePanel");
   if (p.visibility === "public" && p.source?.remixable) {
     const remix = document.createElement("button");
-    remix.className = "primary remixNow";
+    remix.className = "soft remixNow";
     remix.innerHTML = i("git-fork") + "Remix";
     remix.onclick = () => remixDialog(p, { dialog, e, editor });
-    controls.querySelector("a").after(remix);
+    controls.append(remix);
   }
   const history = p.remix ? [...p.remix.ancestors, p.remix] : [];
   const href = (x) =>
@@ -195,11 +195,11 @@ export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
     `<div class="creationTabs" aria-label="Creation sections">${tabs.map(([k, label]) => `<button data-section="${k}">${label}</button>`).join("")}</div>
  <section id="overview" class="creationSection">
  ${p.remix ? `<div class="originBox">Remixed from ${href(p.remix)}<p>${e(p.remix.changes)}</p></div>` : ""}
- <h3>Try it</h3>
+ <h3>About this app</h3>
  <div class="demoState">${p.demo ? "Local HTML demo" : status ? (status.reachable ? "Page reachable" : "Last page check failed") + " · " + e(new Date(status.checked).toLocaleString()) : "Page not checked yet"}</div>
  ${access ? "<p>Creator reports · " + e(access) + "</p>" : ""}
- <p>${e(p.demoInfo?.instructions || p.question || "Try the main feature and share what you notice.")}</p>
- ${p.demoInfo?.url ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">Visit main website ↗</a>` : ""}
+ ${p.demoInfo?.instructions ? "<p>" + e(p.demoInfo.instructions) + "</p>" : ""}
+ ${p.demoInfo?.url ? `<a data-launch href="${e(p.url)}" target="_blank" rel="noreferrer">Visit main website ↗</a>` : ""}
  ${p.components?.length ? "<h3>Built with</h3>" + p.components.map(href).join("") : ""}</section>
  <section id="code" class="creationSection" hidden>
  <h3>Development guide</h3>

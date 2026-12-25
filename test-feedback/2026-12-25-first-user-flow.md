@@ -79,12 +79,14 @@ if (/^feed[0-9]+$/.test(a)) return changeFeed(Number(a.slice(4)));
 
 ## Then improve
 
-- [ ] **Start test on phones (live):** it is about 1,300 px down the Vennick page. Move the yellow note above the screenshot and details.
-- [ ] **Start test (live):** for an external app it opens a report form, not the app. Open both, or make Open app the main action.
-- [ ] **Two feedback forms (live):** the private report and public comments sit together. Show one, with a private or public choice.
-- [ ] **How it works (live):** it is only in the footer, and it explains only remixing. Cover trying, sharing and getting feedback.
-- [ ] **Collaborate (live):** the tab is empty. Hide it until it has something, or invite people to post the first task.
-- [ ] **Exchange (live):** it still has the old purple sunset banner.
+Checked the first six items in the local browser suite and responsive layouts. External launches use Open app. Public comments and private reports share a visibility choice with separate drafts. The Collaborate tab invites the first task. Loading performance remains a separate investigation.
+
+- [x] **Start test on phones (live):** it is about 1,300 px down the Vennick page. Move the yellow note above the screenshot and details.
+- [x] **Start test (live):** for an external app it opens a report form, not the app. Open both, or make Open app the main action.
+- [x] **Two feedback forms (live):** the private report and public comments sit together. Show one, with a private or public choice.
+- [x] **How it works (live):** it is only in the footer, and it explains only remixing. Cover trying, sharing and getting feedback.
+- [x] **Collaborate (live):** the tab is empty. Hide it until it has something, or invite people to post the first task.
+- [x] **Exchange (live):** it still has the old purple sunset banner.
 - [ ] **Loading (live):** projects appeared after 3.4 seconds on the first visit and 2.3 on the second. These are single measurements through a proxy, so measure again before optimising. The HTML has no `<h1>` until scripts run.
 
 ## Not tested

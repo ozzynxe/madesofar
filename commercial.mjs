@@ -52,6 +52,7 @@ export function commercial(db, env = process.env, now = Date.now) {
     CREATE TABLE IF NOT EXISTS allowances(feature TEXT,actor TEXT,start INTEGER,n INTEGER,PRIMARY KEY(feature,actor,start)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS launches(project TEXT PRIMARY KEY,started INTEGER NOT NULL,responded INTEGER);
     CREATE INDEX IF NOT EXISTS launchTime ON launches(started);
+    CREATE TABLE IF NOT EXISTS followups(project TEXT,day INTEGER,seen INTEGER DEFAULT 0,edited INTEGER DEFAULT 0,build INTEGER DEFAULT 0,PRIMARY KEY(project,day)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS measurement(started INTEGER PRIMARY KEY);
   `);
   const exec = (q, ...args) => db.prepare(q).run(...args);
@@ -82,6 +83,7 @@ export function commercial(db, env = process.env, now = Date.now) {
   let cleaned = -1;
   function clean() {
     if (cleaned === bucket()) return;
+    exec("DELETE FROM followups WHERE day<?", bucket() - 89);
     exec("DELETE FROM activity WHERE day<?", bucket() - 89);
     exec("DELETE FROM launches WHERE started<?", (bucket() - 89) * day);
     exec("DELETE FROM allowances WHERE start<?", now() - day);
@@ -117,8 +119,30 @@ export function commercial(db, env = process.env, now = Date.now) {
     track("published", owner);
     if (project.remix) track("remixed", owner);
   }
+  // One row per project and feedback day. No visitor IDs or feedback contents.
+  function feedback(id, owner, actor) {
+    if (owner === actor || owner === "seed") return;
+    clean();
+    exec(
+      "INSERT OR IGNORE INTO followups(project,day) VALUES(?,?)",
+      id,
+      bucket(),
+    );
+  }
+  function followUp(id, action) {
+    clean();
+    if (action === "visit")
+      exec("UPDATE followups SET seen=1 WHERE project=? AND seen=0", id);
+    else if (action === "edit" || action === "build")
+      exec(
+        "UPDATE followups SET edited=1,build=max(build,?) WHERE project=?",
+        +(action === "build"),
+        id,
+      );
+  }
   function response(id, owner, actor, event) {
     if (owner === actor || owner === "seed") return;
+    if (event === "comments" || event === "reports") feedback(id, owner, actor);
     track(event, actor);
     exec(
       "UPDATE launches SET responded=? WHERE project=? AND responded IS NULL AND started<=? AND started>?",
@@ -241,6 +265,16 @@ export function commercial(db, env = process.env, now = Date.now) {
       rows,
       active,
       cohort: { ...cohort },
+      followups: {
+        ...one(
+          `SELECT count(distinct project) received,
+       count(distinct case when seen then project end) seen,
+       count(distinct case when edited then project end) edited,
+       count(distinct case when build then project end) build
+       FROM followups WHERE day>=?`,
+          start,
+        ),
+      },
       ...counts,
       ...projects,
       bytes:
@@ -256,6 +290,8 @@ export function commercial(db, env = process.env, now = Date.now) {
     register,
     launch,
     response,
+    feedback,
+    followUp,
     reserve,
     tokens,
     success,

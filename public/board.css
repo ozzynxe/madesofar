@@ -896,3 +896,191 @@ footer .accessInfo {
   background: none;
   margin-top: 3px;
 }
+
+/* Project task and feedback */
+.details .testIntro:not([hidden]) {
+  margin-bottom: 20px;
+  border-radius: 3px;
+  gap: 10px;
+  box-shadow: 0 2px 1px #0001;
+}
+.details .testIntro .links {
+  margin: 3px 0 0;
+  gap: 8px;
+}
+.details .links .primary {
+  width: auto;
+}
+.details .links .external {
+  order: 5;
+  font-size: 14px;
+}
+.details .links .soft {
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+}
+.tryMeta,
+.previewHint,
+#reward {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.previewHint {
+  margin: 0;
+}
+.previewHint:empty,
+#reward:empty,
+.feedbackPanel [hidden] {
+  display: none !important;
+}
+.rewardLink {
+  padding: 0;
+  text-align: left;
+  color: #142562;
+  text-decoration: underline;
+}
+.feedbackPanel,
+#testing {
+  scroll-margin-top: 20px;
+  min-width: 0;
+}
+.feedbackPanel .publicHeading {
+  font-size: 19px;
+  border-top: 1px solid var(--line);
+  margin: 24px 0 0;
+  padding-top: 20px;
+}
+.feedbackModes,
+.exchangeAccount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.feedbackModes {
+  margin-top: 14px;
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+}
+.feedbackModes button {
+  border-radius: 0;
+  padding: 10px 6px;
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  flex: 1;
+  justify-content: center;
+  line-height: 1.25;
+}
+.feedbackModes button[aria-pressed="true"] {
+  color: var(--purple);
+  border-color: currentColor;
+}
+.feedbackModes button i {
+  width: 15px;
+}
+.feedbackPanel #testing:not(:empty) {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.feedbackPanel .workbench {
+  margin-top: 14px;
+}
+.feedbackPanel #feedback button {
+  background: var(--purple);
+  color: white;
+}
+.exchangeAccount {
+  margin: 0 0 24px;
+}
+.exchangeAccount .wallet {
+  background: var(--yellow);
+  color: var(--ink);
+  border-radius: 3px;
+}
+.exchangeLayout .offer,
+.exchangeLayout .fund,
+.exchangeLayout .panel {
+  background: #fffefa;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.exchangeLayout .offer small {
+  color: #142562;
+  background: var(--yellow);
+}
+.inviteTeam p {
+  max-width: 480px;
+  margin: 12px auto 20px;
+  line-height: 1.45;
+}
+@media (max-width: 600px) {
+  .details .testIntro:not([hidden]) {
+    padding: 14px;
+  }
+  .details .testIntro strong {
+    font-size: 23px;
+  }
+  .details .soFar {
+    font-size: 15px;
+    margin-bottom: 12px;
+  }
+  .details .links .soft,
+  .details .links .primary {
+    min-height: 42px;
+  }
+  .feedbackModes button {
+    font-size: 13px;
+    padding: 10px 3px;
+  }
+}
+.howLink {
+  color: var(--purple);
+  font-size: 14px;
+  padding: 0;
+}
+.howLink:hover {
+  text-decoration: underline;
+}
+.exchangeLayout .offer,
+.exchangeLayout .fund {
+  padding: 16px;
+  margin: 12px 0;
+}
+.exchangeLayout .offer small {
+  padding: 3px 7px;
+  border-radius: 3px;
+}
+.exchangeLayout .vacant {
+  background: #fffefa;
+  border: 1px dashed #aaa99d;
+  border-radius: 10px;
+}
+.exchangeLayout p,
+.feedbackPanel p,
+.testForm .hint,
+.reports .hint,
+.metrics {
+  color: #50514c;
+}
+.feedbackPanel .task,
+.testForm .task {
+  background: var(--yellow);
+  color: #142562;
+  border-radius: 4px;
+}
+.testIntro .links,
+#live {
+  scroll-margin-top: 12px;
+}
+@media (min-width: 761px) {
+  .exchangeMast > div {
+    max-width: 63%;
+  }
+}
+@media (max-width: 760px) {
+  .exchangeMast .runner {
+    top: 32%;
+  }
+}

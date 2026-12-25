@@ -17,9 +17,11 @@ const runner = `<svg class="runner" aria-hidden="true" viewBox="0 0 375 175" fil
 </svg>`;
 
 export function mast(view) {
+  if (view === "Exchange")
+    return `<section class="mast exchangeMast"><div><h1>Feedback exchange</h1><p>Try a project and send a private report. Earn a credit when the creator marks it helpful.</p></div>${runner}</section>`;
   const explore = view === "Explore";
   return `<section class="mast"><div><h1>${explore ? "The noticeboard" : view}</h1>
- <p>${explore ? "Try work in progress, leave feedback, or build something together." : view === "Saved" ? "Projects you’ve bookmarked." : "Your creations and collaborations."}</p></div>${explore ? runner : ""}</section>`;
+ <p>${explore ? "Try work in progress, leave feedback, or build something together." : view === "Saved" ? "Projects you’ve bookmarked." : "Your creations and collaborations."}</p>${explore ? '<button class="howLink" data-a="tour">How it works →</button>' : ""}</div>${explore ? runner : ""}</section>`;
 }
 export const mainFeeds = [
   "Trending",

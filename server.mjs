@@ -70,14 +70,19 @@ const member = accounts(db),
 function save(key, owner, row, data, demoChanged = false) {
   if (data.remix && !access.allowed(owner, "remix")) throw Error();
   if (!row) access.launch(key, owner, data);
-  creation.saved(key, owner, row ? JSON.parse(row.data) : null, data);
-  social.update(
-    key,
-    owner,
-    row ? JSON.parse(row.data) : null,
-    data,
-    demoChanged,
-  );
+  const previous = row ? JSON.parse(row.data) : null;
+  creation.saved(key, owner, previous, data);
+  social.update(key, owner, previous, data, demoChanged);
+  if (previous && !previous.sample) {
+    const changed =
+      demoChanged ||
+      !!previous.demo !== !!data.demo ||
+      previous.url !== data.url ||
+      previous.demoInfo?.url !== data.demoInfo?.url ||
+      previous.source?.revision !== data.source?.revision;
+    if (changed || previous.updated !== data.updated)
+      access.followUp(key, changed ? "build" : "edit");
+  }
   run(
     "insert into projects values(?,?,?) on conflict(id) do update set data=excluded.data",
     key,
@@ -622,12 +627,31 @@ export const server = createServer(async (req, res) => {
     if (action === "activity") {
       if (
         req.headers.origin !== base ||
-        !["openShare", "goals", "details", "review", "testStarted"].includes(
-          body.event,
-        )
+        ![
+          "openShare",
+          "goals",
+          "details",
+          "review",
+          "testStarted",
+          "appLaunch",
+          "creatorVisit",
+        ].includes(body.event)
       )
         return send({}, 400);
-      if (!limited("activity:" + client, 50)) access.track(body.event, owner);
+      if (!limited("activity:" + client, 50)) {
+        if (["creatorVisit", "appLaunch", "testStarted"].includes(body.event)) {
+          const project = typeof id === "string" && get(id);
+          if (
+            project &&
+            project.owner !== "seed" &&
+            !JSON.parse(project.data).sample
+          ) {
+            if (body.event === "creatorVisit") {
+              if (project.owner === owner) access.followUp(id, "visit");
+            } else if (project.owner !== owner) access.track(body.event, owner);
+          }
+        } else access.track(body.event, owner);
+      }
       return send({ ok: true });
     }
     if (origin) {
@@ -894,7 +918,11 @@ export const server = createServer(async (req, res) => {
             data.source?.repository,
           );
         }
-        save(key, owner, id ? get(id) : null, data, !!html);
+        const changedHTML =
+          !!html &&
+          (!id ||
+            sql("select html from demos where id=?", key)[0]?.html !== html);
+        save(key, owner, id ? get(id) : null, data, changedHTML);
         if (html) run("insert or replace into demos values(?,?)", key, html);
         else if (!data.demo) run("delete from demos where id=?", key);
         if (testers) social.reserve(owner, key, testers);
@@ -1090,6 +1118,10 @@ export const server = createServer(async (req, res) => {
       );
       if (String(body.message).trim().length >= 20)
         access.response(id, row.owner, owner, "comments");
+      else if (row.owner !== owner && row.owner !== "seed") {
+        access.track("shortComments", owner);
+        access.feedback(id, row.owner, owner);
+      }
       social.notify(
         row.owner,
         id,

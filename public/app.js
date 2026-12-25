@@ -2,7 +2,12 @@ import { houseCover, mast, mainFeeds, tabs, card, note } from "./board.mjs";
 import { previewTools, readDraft, resumeData } from "./creator-tools.mjs";
 import { shareFlow } from "./share-flow.mjs";
 import { fillMetadata, homePreview, isHome } from "./preview.mjs";
-import { extras, extraValues, creationSections } from "./creation.js";
+import {
+  extras,
+  extraValues,
+  creationSections,
+  accessText,
+} from "./creation.js";
 import { ranker } from "./discovery.mjs";
 import {
   sourceEditor,
@@ -165,8 +170,10 @@ function exchange() {
   const queue = list.filter(
     (p) => p.slots && !p.mine && !p.tested && p.visibility === "public",
   );
-  main.innerHTML = `<article class="exchangeHero"><canvas></canvas><h1>Feedback exchange</h1><p>Test someone’s app. Earn a credit when they mark your report helpful.</p>
- ${community.me ? '<div class="wallet">' + i("coins") + " " + community.credits + (community.credits === 1 ? " credit" : " credits") + " available</div>" : signIn()}</article>
+  main.innerHTML =
+    mast("Exchange") +
+    `<div class="exchangeAccount">
+ ${community.me ? '<div class="wallet">' + i("coins") + " " + community.credits + (community.credits === 1 ? " credit" : " credits") + " available</div>" : signIn()}${btn("tour", "How it works", "soft")}</div>
  <div class="exchangeLayout"><section><h2>Ready to test</h2><aside>One rewarded report per tester per project. Your notes stay private.</aside>
  ${queue.map((p) => `<div class="offer"><div class="mini">${preview(p)}</div><div><b>${e(p.title)}</b><p>${e(p.question)}</p><small>${p.slots} open · +1 if helpful</small></div><a class="soft" href="/p/${p.id}">View task ${i("arrow-right")}</a></div>`).join("") || '<div class="vacant">' + i("inbox") + "<b>No open tasks for you right now</b><p>New requests from other creators will appear here.</p>" + btn("Explore", "Browse projects", "soft") + "</div>"}
  </section><section class="panel"><h2>Request testers</h2><aside>Start with 3 credits. Reserve 1 credit per tester. Cancel any unfilled slots to get those credits back.</aside>
@@ -199,7 +206,6 @@ function exchange() {
  }
  ${community.me ? btn("publish", i("plus") + "Share project", "soft") : ""}</section></div>`;
   paint();
-  observeBanner();
 }
 async function notifications() {
   await refresh();
@@ -413,12 +419,6 @@ function render() {
   }
   grid();
 }
-function observeBanner() {
-  const banner = $("article canvas");
-  const observer = new ResizeObserver(() => landscape(banner));
-  observer.observe($("article"));
-  dispose = () => observer.disconnect();
-}
 const cardHTML = (p) => card(p, { e, i, preview, byline, save });
 function changeFeed(index) {
   feed = feeds[index];
@@ -504,6 +504,18 @@ function grid() {
     const first = rows.findIndex((p) => p.demoInfo?.access === "guest");
     if (first > 0) rows.unshift(...rows.splice(first, 1));
   }
+  if (
+    !rows.length &&
+    view === "Explore" &&
+    feed === "Collaborate" &&
+    !query.trim() &&
+    !kind &&
+    category === categories[0]
+  ) {
+    $(".grid").innerHTML =
+      `<div class="empty inviteTeam"><h2>What could someone help you build?</h2><p>No open tasks yet. Pick one small change, describe how to test it and invite someone to send a preview.</p><p>Already shared a project? Sign in and open your public project in My projects to manage the team.</p>${btn("inviteTeam", "Share a project with a task", "primary")} ${btn("My projects", "My projects", "soft")}</div>`;
+    return;
+  }
   $(".grid").innerHTML =
     rows.map(cardHTML).join("") ||
     `<div class="empty"><h2>${query || kind || category !== categories[0] ? "No matching projects" : view === "Explore" && ["Open source", "Remixable"].includes(feed) ? "No " + feed.toLowerCase() + " creations yet" : view === "Saved" ? "No saved projects yet" : view === "Explore" && feed === "Collaborate" ? "No open opportunities yet" : view === "Explore" && feed === "Following" ? "Follow a creator to see their projects here" : view === "Explore" && feed === "Needs testers" ? "No open test requests yet" : view === "Explore" && feed === "Recently improved" ? "No updates yet" : "No projects yet"}</h2>${view === "My projects" ? btn("publish", "Share project", "primary") : btn("Explore", "Explore all projects", "primary")}</div>`;
@@ -571,16 +583,45 @@ function detail(p) {
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${btn("copy", i("link") + "Copy link")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
- <div class="details"><div><div class="soFar"><b>Made so far</b> ${e(p.description || p.category)}</div><div class="preview">${preview(p)}${save(p)}</div>
- <div id="play"></div><div id="live"></div>
- ${p.sample ? `<aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${external ? "Open this app in a new tab to test it." : home ? "Live Made So Far · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
- <section class="panel">${p.sample ? note(p, e, i) : ""}<div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>Comments here are visible to everyone with the link.</p>
- ${p.mine ? '<div id="insights"></div>' : ""}
+ <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
+ ${
+   p.sample
+     ? "<aside>Interactive sample · Example creator and activity</aside>"
+     : `<section class="testIntro">
+ <div class="testLabel">${i("pencil")} Up next</div><strong>${e(p.question || "Try the main feature. What was easy, and where did you get stuck?")}</strong>
+ <div class="tryMeta">${e([accessText(p), external ? "Opens in a new tab" : home ? "Uses your current session" : p.demo ? "Standalone demo" : new URL(demoUrl).hostname].filter(Boolean).join(" · "))}</div>
+ <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Build together") + "</button>" : ""}</div><aside class="previewHint"></aside>
+ <div id="reward"></div></section>`
+ }
+ <div id="play"></div><div id="live"></div><div class="preview">${preview(p)}${save(p)}</div></div>
+ <section class="panel feedbackPanel">${p.sample ? note(p, e, i) : ""}<h2>Give feedback</h2>
+ <div id="testing"></div>
+ <div id="publicEntry"><p>Everyone with the project link can read your comment.</p>
  <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>
- <textarea name="message" aria-label="Feedback message" maxlength="1200" placeholder="Share your feedback…" required></textarea><input name="name" aria-label="Your name (optional)" maxlength="40" placeholder="Your name (optional)" value="${e(localStorage.name || session.login || "")}"><button class="primary">Post feedback</button></form>
+ <textarea name="message" aria-label="Feedback message" maxlength="1200" placeholder="Share your feedback…" required></textarea><input name="name" aria-label="Your name (optional)" maxlength="40" placeholder="Your name (optional)" value="${e(localStorage.name || session.login || "")}"><button class="primary">Post public comment</button></form></div>
+ <div id="inbox"></div>
+ <h2 class="publicHeading">Public comments (${p.comments.length})</h2>
+ ${p.mine ? '<div id="insights"></div>' : ""}
  ${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p></section>`).join("")}</section></div>`;
   paint();
   if (!p.sample) {
+    const details = $(".details");
+
+    if (p.mine) {
+      const seen = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          seen.disconnect();
+          post("activity", { event: "creatorVisit", id: p.id }).catch(() => {});
+        }
+      });
+      seen.observe($("#inbox"));
+      if (p.comments.length) seen.observe($(".publicHeading"));
+      const previous = dispose;
+      dispose = () => {
+        seen.disconnect();
+        previous();
+      };
+    }
     const left = $(".details>div");
     sourcePanel({ p, e, i, left, dialog });
     if (hasBoard) {
@@ -650,6 +691,7 @@ function detail(p) {
           if (!(p.demo || (await previewReady)) || active?.id !== p.id)
             return false;
           if (!$("#live iframe")) livePreview(p);
+          $("#live").scrollIntoView({ block: "start" });
           return true;
         },
       },
@@ -728,6 +770,7 @@ function livePreview(p) {
   const home = !p.demo && isHome(p.url, location.origin);
   const box = $("#live"),
     shown = !!box.firstChild;
+  if (!shown) $(".details").dispatchEvent(new Event("previewopen"));
   $(".details .preview").hidden = !shown;
   $("[data-a=preview]").innerHTML = shown
     ? i("play") +
@@ -1081,18 +1124,20 @@ document.onsubmit = async (ev) => {
       active = list.find((p) => p.id === id());
       const section = $(".panel");
       section.querySelector(".publicHeading").textContent =
-        "Feedback (" + active.comments.length + ")";
+        "Public comments (" + active.comments.length + ")";
       f.querySelector("textarea").value = "";
-      f.insertAdjacentHTML(
-        "afterend",
-        '<section class="comment"><b>' +
-          e(d.name || "Guest") +
-          "</b> · " +
-          e(d.type) +
-          "<p>" +
-          e(d.message) +
-          "</p></section>",
-      );
+      section
+        .querySelector(".publicHeading")
+        .insertAdjacentHTML(
+          "afterend",
+          '<section class="comment"><b>' +
+            e(d.name || "Guest") +
+            "</b> · " +
+            e(d.type) +
+            "<p>" +
+            e(d.message) +
+            "</p></section>",
+        );
       $(".by button:last-child").innerHTML =
         i("message-circle") + active.comments.length;
       if (active.mine) insights(active);
@@ -1168,7 +1213,10 @@ document.onclick = async (ev) => {
       query = "";
       navigate(routes[a]);
     }
-    if (a === "preview") livePreview(p);
+    if (a === "preview") {
+      livePreview(p);
+      if ($("#live iframe")) $(".links").scrollIntoView({ block: "start" });
+    }
     if (a === "reset") {
       const frame = $("#live iframe");
       frame.src = frame.src;
@@ -1227,7 +1275,16 @@ document.onclick = async (ev) => {
     }
     if (a === "open" || a === "feedback") {
       if (!active) navigate("/p/" + p.id);
-      if (a === "feedback") $("#feedback textarea").focus();
+      if (a === "feedback") {
+        const panel = $(".feedbackPanel");
+        panel.scrollIntoView({ block: "start" });
+        const input = panel.querySelector(
+          "#publicEntry:not([hidden]) textarea, .workbench:not([hidden]) textarea",
+        );
+        (input || panel.querySelector(".startTest"))?.focus({
+          preventScroll: true,
+        });
+      }
     }
     if (a === "back") {
       await load();
@@ -1235,9 +1292,11 @@ document.onclick = async (ev) => {
     }
     if (a === "tour")
       dialog(
-        "Build your first remix",
-        `<div class="guideSteps"><h3>1 · Find a starting point</h3><p>Describe what you want to build. Open a remixable creation and try its demo.</p><h3>2 · Work with your agent</h3><p>Choose Remix, describe your idea and copy the instructions into your coding agent. Check the license and test your version locally.</p><h3>3 · Share your version</h3><p>Use the publishing link from the instructions. Add your own URL and describe what changed. The original creator gets credit automatically.</p><a href="/?feed=remix" class="primary">Explore remixable creations</a><a href="/share">Share an original project →</a></div>`,
+        "How Made So Far works",
+        `<div class="guideSteps"><h3>Try a project</h3><p>Read the yellow note and open the app. Use sample data. If it opens in another tab, come back here to give feedback.</p><h3>Give feedback</h3><p>Post a public comment or send a private report with steps and screenshots. Sign in for Exchange to earn a credit when a creator marks your report helpful.</p><h3>Share your work</h3><p>Paste a link, ask one question and choose who can find your project. Send your link to testers or request them in Exchange. Reopen your project to review replies.</p><h3>Build together</h3><p>Choose an open task and copy its instructions to your agent. For your own version, choose Remix, check the license and test your changes. Publish with the supplied link to credit the original creator.</p><a href="/share" class="primary">Share a project</a><a href="/?feed=remix">Find a remixable project →</a></div>`,
       );
+    if (a === "inviteTeam")
+      editor({ visibility: "unlisted", goals: "collaborate" });
     if (a === "agentShare") editor({ visibility: "unlisted", agent: true });
     if (a === "publish") editor({ visibility: "unlisted" });
     if (a === "edit") editor(active);

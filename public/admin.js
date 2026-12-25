@@ -14,6 +14,7 @@ const bar = (n, max) =>
   `<div class="track"><div style="width:${(100 * n) / Math.max(1, max)}%"></div></div>`;
 function content(data) {
   const { days, asOf, totals: t, cohort: c, limits: l } = data;
+  const f = data.followups;
   const n = (k) => t[k] || 0;
   const cost = n("aiNanoUSD") + n("emailNanoUSD");
   const steps = [
@@ -77,8 +78,6 @@ function content(data) {
   <small>Each step counts once per editor opening. Resumed drafts can skip steps. These counts show where people stop, without tracking individual journeys.</small></section>
   <section class="pane"><h2>Community activity</h2>
   ${[
-    ["testStarted", "Tests started"],
-    ["reports", "Private reports"],
     ["comments", "Detailed comments"],
     ["slots", "Testing credits reserved"],
     ["briefs", "Collaboration briefs"],
@@ -88,6 +87,18 @@ function content(data) {
   ]
     .map(([k, label]) => metric(label, count(n(k))))
     .join("")}</section></div>
+  <div class="pairing"><section class="pane"><h2>Trying and responding</h2>
+  ${metric("App opens", count(n("appLaunch")))}
+  ${metric("Public comments posted", count(n("comments") + n("shortComments")))}
+  ${metric("Private reports started", count(n("testStarted")))}
+  ${metric("Private reports submitted", count(n("reports")))}
+  <small>Excludes creators and samples. Opens count link clicks and preview starts. They don’t confirm loading. Repeat actions and resumed reports can occur in different periods.</small></section>
+  <section class="pane"><h2>After feedback</h2>
+  ${metric("Projects receiving feedback", count(f.received))}
+  ${metric("Creator viewed feedback area", count(f.seen))}
+  ${metric("Project edited", count(f.edited))}
+  ${metric("App link, demo or source revision changed", count(f.build))}
+  <small>Each project counts once per line. Includes any comment or report from someone else during this period. Visits and changes are measured independently after feedback. An edit does not prove the issue was fixed.</small></section></div>
   <section class="pane"><h2>Usage and limits</h2><div class="tableScroll">
   <table><thead><tr><th>Service</th><th>Attempts</th><th>Completed</th><th>Blocked</th><th>Limit</th></tr></thead><tbody>
   ${usage.map(([k, label]) => `<tr><td>${label}</td><td>${count(n(k + "Attempts"))}</td><td>${count(n(k))}</td><td>${count(n(k + "Blocked"))}</td><td>${l[k][0]} per ${k === "capture" ? "minute" : "hour"}${k === "email" ? " total" : "/user"}${l[k][2] !== undefined ? " · " + l[k][2] + " daily total" : ""}</td></tr>`).join("")}

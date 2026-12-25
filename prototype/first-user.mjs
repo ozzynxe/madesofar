@@ -157,9 +157,110 @@ try {
     ),
     ["showcase"],
   );
+  // A second browser tests the creator's project. Keep the external launch offline.
+  const project = {
+    action: "publish",
+    title: "Mobile demo",
+    url: "https://example.org/",
+    category: "Other",
+    visibility: "public",
+    demoInfo: { mode: "external" },
+    question: "Can you find the next step?",
+  };
+  const save = async (data) => {
+    const response = await page.request.post(base + "/api", {
+      headers: { origin: base },
+      data: { ...project, ...data },
+    });
+    assert.equal(response.status(), 200);
+    return (await response.json()).id;
+  };
+  const id = await save({});
+  const tester = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  tester.setDefaultTimeout(4500);
+  tester.on("pageerror", (err) => errors.push(err.message));
+  await tester
+    .context()
+    .route("https://example.org/**", (r) => r.fulfill({ body: "Example" }));
+  const select = (s) => tester.locator(s);
+  await tester.goto(base + "/p/" + id);
+  const external = select(".links a.primary");
+  await external.waitFor();
+  assert.ok((await external.boundingBox()).y < 780);
+  const [popup] = await Promise.all([
+    tester.waitForEvent("popup"),
+    external.click(),
+  ]);
+  await popup.waitForURL("https://example.org/");
+  await popup.close();
+  assert.equal(tester.url(), base + "/p/" + id);
+  await select(".links [data-a=feedback]").click();
+  await select("#feedback textarea").fill("Easy");
+  await select(".startTest").click();
+  await select(".testForm textarea").fill("Private observations");
+  await select(".feedbackModes button:first-child").click();
+  assert.equal(await select("#feedback textarea").inputValue(), "Easy");
+  await select("#feedback button").click();
+  await select(".comment").first().waitFor();
+  await select(".startTest").click();
+  assert.equal(
+    await select(".testForm textarea").inputValue(),
+    "Private observations",
+  );
+  await select(".testForm [name=outcome]").selectOption("Completed");
+  await select(".submitTest").click();
+  await select(".workbench .task").waitFor();
+  assert.equal(await select(".comment").count(), 1);
+  assert.ok(
+    !(await select(".comment").innerText()).includes("Private observations"),
+  );
+  assert.equal(
+    await tester.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  await tester.close();
+  await visit("/p/" + id);
+  await el(".reports .report").waitFor();
+  await el(".reports .report summary").click();
+  assert.match(
+    await el(".reports .report").innerText(),
+    /Private observations/,
+  );
+  const metrics = new DatabaseSync(process.env.DB, { readOnly: true });
+  const follow = () =>
+    metrics
+      .prepare("select seen,edited,build from followups where project=?")
+      .get(id);
+  await el(".reports .report").scrollIntoViewIfNeeded();
+  for (let n = 0; n < 40 && !follow()?.seen; n++)
+    await new Promise((r) => setTimeout(r, 50));
+  assert.equal(follow().seen, 1);
+  await save({ id, title: "New title" });
+  assert.deepEqual({ ...follow() }, { seen: 1, edited: 1, build: 0 });
+  await save({ id, url: "https://example.org/v2" });
+  assert.equal(follow().build, 1);
+  for (const name of ["appLaunch", "shortComments", "reports", "testStarted"])
+    assert.equal(
+      metrics.prepare("select sum(n) n from activity where event=?").get(name)
+        .n,
+      1,
+      name,
+    );
+  metrics.close();
+  await visit("/exchange");
+  await el(".mast .runner").waitFor();
+  await click(".exchangeAccount [data-a=tour]");
+  await el(".guideSteps").waitFor();
+  await visit("/?feed=collaborate");
+  await click("[data-a=inviteTeam]");
+  await el("#editor [name=url]").fill("https://example.org/");
+  await click(".sharePage:visible .flowNext");
+  assert.ok(await el(".goalList input[value=collaborate]").isChecked());
   assert.deepEqual(errors, []);
   console.log(
-    "Passed all six sample routes, access, feedback, sharing, visibility, saved and agent goals.",
+    "Passed all six sample routes, access, feedback, sharing, visibility, saved and agent goals, mobile launch, private and public submissions, follow-up metrics, Exchange and collaboration.",
   );
 } finally {
   await browser?.close();

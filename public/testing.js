@@ -14,28 +14,58 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     project.question ||
     "Try the main feature. What was easy, and where did you get stuck?";
   const root = document.querySelector("#testing");
-  root.innerHTML = `<section class="testIntro">
- <div class="testLabel">${i("pencil")} Up next</div>
- <strong>${e(task)}</strong>
- ${eligible ? "<small>Earn 1 credit if the creator marks your report helpful</small>" : project.slots && !signed ? '<a href="/signin">Sign in to earn a credit</a>' : ""}
- <button class="primary startTest">${i("play")} Start test</button>
- <div class="hint">${i("lock-keyhole")} Your report goes only to the creator.</div>
- </section><div class="workbench"></div>${mine ? '<section class="reports"></section>' : ""}`;
-  const intro = root.querySelector(".testIntro"),
-    work = root.querySelector(".workbench"),
-    inbox = root.querySelector(".reports");
-  const key = "test-draft:" + id;
+  root.innerHTML = `<div class="feedbackModes" role="group" aria-label="Feedback visibility">
+ <button aria-pressed="true" aria-controls="publicEntry">Public comment</button>
+ <button aria-pressed="false" aria-controls="privateEntry" class="startTest">${i("lock-keyhole")} Private report</button></div><div class="workbench" id="privateEntry" hidden></div>`;
+  const [publicButton, privateButton] = root.querySelectorAll("button");
+  const work = root.querySelector(".workbench"),
+    publicEntry = document.querySelector("#publicEntry"),
+    inbox = document.querySelector("#inbox"),
+    reward = document.querySelector("#reward");
+  if (mine) inbox.className = "reports";
+  if (eligible)
+    reward.innerHTML =
+      '<button class="rewardLink">Send a private report · Earn 1 credit if helpful →</button>';
+  else if (project.slots && !signed)
+    reward.innerHTML =
+      '<a href="/signin">Sign in to earn a credit for a helpful private report →</a>';
   let floating,
     interval,
     form,
     shot = "",
     pin,
     disposed = false;
-  let draft;
+  let draft, openedAt;
+  // Time the first launch even when the tester chooses a report after trying the app.
+  function launched() {
+    if (!draft) openedAt ??= Date.now();
+    if (!mine) post("activity", { id, event: "appLaunch" }).catch(() => {});
+  }
+  const details = root.closest(".details");
+  details.addEventListener("previewopen", launched);
+  details.addEventListener("click", (event) => {
+    if (event.target.closest("a[data-launch]")) launched();
+  });
   try {
     draft = JSON.parse(sessionStorage.getItem(key));
   } catch {}
-  if (draft) intro.querySelector(".startTest").textContent = "Resume test";
+  if (draft) privateButton.textContent = "Resume private report";
+  function selectPrivate(privateMode) {
+    publicEntry.hidden = privateMode;
+    work.hidden = !privateMode;
+    privateButton.setAttribute("aria-pressed", String(privateMode));
+    publicButton.setAttribute("aria-pressed", String(!privateMode));
+    if (privateMode && !work.firstChild) start();
+    if (!privateMode) closeFloat();
+  }
+  publicButton.onclick = () => selectPrivate(false);
+  privateButton.onclick = () => selectPrivate(true);
+  if (eligible)
+    reward.querySelector("button").onclick = () => {
+      selectPrivate(true);
+      root.scrollIntoView({ block: "start" });
+      privateButton.focus({ preventScroll: true });
+    };
   function store() {
     try {
       sessionStorage.setItem(key, JSON.stringify(draft));
@@ -53,6 +83,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     shot = "";
     pin = null;
     draft = null;
+    openedAt = null;
     sessionStorage.removeItem(key);
   }
   async function reports() {
@@ -133,11 +164,11 @@ export function testing(project, { post, e, i, openDemo, signed }) {
   reports();
   function start() {
     if (!draft && !mine && !project.sample)
-      post("activity", { event: "testStarted" }).catch(() => {});
+      post("activity", { event: "testStarted", id }).catch(() => {});
     if (!draft)
       draft = {
         task,
-        start: Date.now(),
+        start: openedAt ?? Date.now(),
         notes: [],
         text: "",
         kind: "Observation",
@@ -150,12 +181,12 @@ export function testing(project, { post, e, i, openDemo, signed }) {
         604800,
         Math.max(0, Math.floor((Date.now() - draft.start) / 1000)),
       );
-    intro.hidden = true;
+    privateButton.textContent = "Private report";
     form = document.createElement("form");
     form.className = "testForm";
     form.innerHTML = `<div class="reportHead"><b>${e(title)}</b><span class="clock"></span><button type="button" aria-label="Discard test" class="discard">${i("x")}</button></div>
  <div class="task">${e(draft.task)}</div>
- <div class="testActions">${demo || inlinePreview ? `<button type="button" class="soft launch">${demo ? "Show demo" : "Show preview"}</button>` : ""}${!demo ? `<a class="soft" href="${e(url)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>` : ""}
+ <div class="testActions">${demo || inlinePreview ? `<button type="button" class="soft launch">${demo ? "Show demo" : "Show preview"}</button>` : ""}${!demo ? `<a class="soft" data-launch href="${e(url)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>` : ""}
  ${window.documentPictureInPicture ? '<button type="button" class="soft float">Float panel</button>' : ""}</div>
  <div class="hint guide">${inlinePreview ? "Use the preview or open the app in a new tab and add notes here." : demo ? "Test the demo on this page." : "Open the live app in another tab and return here to add notes."} Use sample data only.</div>
  <div class="entries"></div>
@@ -180,6 +211,9 @@ export function testing(project, { post, e, i, openDemo, signed }) {
         store();
       };
     }
+    find("[data-launch]")?.addEventListener("click", () => {
+      if (!details.contains(f)) launched();
+    });
     if (demo || inlinePreview) {
       const launch = find(".launch");
       launch.onclick = async () => {
@@ -189,7 +223,6 @@ export function testing(project, { post, e, i, openDemo, signed }) {
             "Open the app in a new tab and return here to add notes. Use sample data only.";
         }
       };
-      launch.onclick();
     }
     const tick = () => (find(".clock").textContent = time(seconds()));
     tick();
@@ -317,7 +350,9 @@ export function testing(project, { post, e, i, openDemo, signed }) {
           const css = win.document.createElement("link");
           css.rel = "stylesheet";
           css.href = location.origin + "/style.css";
-          win.document.head.append(css);
+          const theme = css.cloneNode();
+          theme.href = location.origin + "/board.css";
+          win.document.head.append(css, theme);
           const guide = find(".guide"),
             previous = guide.textContent;
           guide.textContent =
@@ -349,8 +384,8 @@ export function testing(project, { post, e, i, openDemo, signed }) {
       if (!confirm("Discard this test and its notes?")) return;
       finish();
       work.replaceChildren();
-      intro.hidden = false;
-      intro.querySelector("button").textContent = "Start test";
+      selectPrivate(false);
+      publicButton.focus();
     };
     f.onsubmit = async (ev) => {
       ev.preventDefault();
@@ -372,10 +407,13 @@ export function testing(project, { post, e, i, openDemo, signed }) {
           return;
         }
         const exchanged = !!fields.exchange?.checked;
-        if (exchanged) eligible = false;
+        if (exchanged) {
+          eligible = false;
+          reward.replaceChildren();
+        }
         finish();
         work.innerHTML =
-          '<div class="task"><b>Report sent</b><p>Thank you. Your feedback is private to the creator.</p><button class="soft">Test again</button></div>';
+          '<div class="task"><b>Report sent</b><p>Thank you. Your report won’t appear in public comments.</p><button class="soft">Test again</button></div>';
         if (exchanged)
           work.querySelector("p").textContent =
             "You’ll receive a notification when the creator rates your report.";
@@ -390,7 +428,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
       }
     };
   }
-  intro.querySelector("button").onclick = start;
+
   return () => {
     disposed = true;
     clearInterval(interval);
