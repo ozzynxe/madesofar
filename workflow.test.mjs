@@ -1101,6 +1101,7 @@ test("local resume keeps attribution but never auto-publishes, spends or confirm
 });
 test("AI project suggestions use a bounded schema and fail cleanly on malformed responses", async (t) => {
   const { analyzeProject } = await import("./services.mjs");
+  const evidence={visibleText:"public",description:"invented",title:"Example"};
   const brief = {
     title: "Clarify setup",
     role: "Designer",
@@ -1121,17 +1122,18 @@ test("AI project suggestions use a bounded schema and fail cleanly on malformed 
     const payload = JSON.parse(opts.body);
     assert.equal(payload.store, false);
     assert.equal(payload.text.format.strict, true);
-    assert.equal(payload.input, JSON.stringify({ publicPage: "public" }));
+    assert.equal(payload.input, JSON.stringify({ publicPage: evidence }));
     return Response.json({
       output: [
         { content: [{ type: "output_text", text: JSON.stringify(data) }] },
       ],
     });
   });
-  const ideas = await analyzeProject("public");
+  const ideas = await analyzeProject(evidence);
   assert.equal(ideas.briefs[0].jobTitle, brief.title);
   assert.equal(ideas.questions[0], "Find “public”. What looks confusing?");
   assert.doesNotMatch(ideas.questions.join(" "), /invented|upload|password/);
+  assert.match(ideas.questions[1],/^Read the public page/);
   data = {};
-  await assert.rejects(analyzeProject("public"));
+  await assert.rejects(analyzeProject(evidence));
 });

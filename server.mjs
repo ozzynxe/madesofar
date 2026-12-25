@@ -639,9 +639,11 @@ export const server = createServer(async (req, res) => {
           captures.set(info.captureId, {
             owner,
             expires: now + 900000,
-            evidence: [info.title, info.description, evidence]
-              .join(" ")
-              .slice(0, 3300),
+            evidence: {
+              title: info.title,
+              description: info.description,
+              visibleText: evidence || "",
+            },
           });
         }
         return send(info);
