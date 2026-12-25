@@ -23,32 +23,37 @@ Each finding says where it was seen: **live**, **local** or **code** (read, not 
 
 ## Fix first
 
+Verified on 2026-12-25. The live noticeboard was preserved in `8903812` before the fixes. The public Made So Far listing now links to `f7afbd0`. Public links include project details. Unlisted links use generic metadata and omit the cover. Anyone with the link can still open the project.
+
+Run `npm test` and `npm run test:browser` to repeat the checks. Sample projects and test publications stay in the local test database.
+
+
 ### 1. There is no easy first task (live)
 Only two projects are listed, both by the site owner. The first, Vennick, needs an account, a second email address and a contract negotiation. "Account required" appears only low on its project page.
 
-- [ ] A project that needs no account comes first.
-- [ ] Cards show the access requirement, for example "No signup" or "Account needed", using the creator's existing access setting.
+- [x] A project that needs no account comes first.
+- [x] Cards show the access requirement, for example "No signup" or "Account needed", using the creator's existing access setting.
 
 ### 2. Sharing does not ask for feedback by default (live)
 "Showcase my work" is ticked, so the maker is not prompted for a question. In the local run, testers then saw only "Try the main feature. What was easy, and where did you get stuck?"
 
 Cause (code): `initial` in `public/share-flow.mjs` falls back to `showcase` when the project has no question.
 
-- [ ] "Get feedback" is ticked by default for a new project.
-- [ ] Goals from an agent draft link or a saved draft are still respected.
+- [x] "Get feedback" is ticked by default for a new project.
+- [x] Goals from an agent draft link or a saved draft are still respected.
 
 ### 3. Unlisted is the default, and its effect is unclear (live)
 A new project is Unlisted, described as "Anyone with the link". The review step does not say it will be missing from the noticeboard.
 
-- [ ] The last step asks clearly whether to put the project on the noticeboard.
-- [ ] Nothing becomes public without the maker choosing it.
+- [x] The last step asks clearly whether to put the project on the noticeboard.
+- [x] Nothing becomes public without the maker choosing it.
 
 ### 4. Shared project links have no preview of their own (live)
 `/p/{id}` returns the same title and description as the home page, with no `og:` or `twitter:` tags. A link pasted in a chat cannot show the project.
 
-- [ ] The server's HTML for a public project has its own title, description and Open Graph tags, plus an image when there is a cover.
-- [ ] Project text is escaped.
-- [ ] Decide what unlisted projects may reveal in a preview.
+- [x] The server's HTML for a public project has its own title, description and Open Graph tags, plus an image when there is a cover.
+- [x] Project text is escaped.
+- [x] Decide what unlisted projects may reveal in a preview.
 
 ### 5. The remixable version has two bugs (local, run at `28c7ada8`)
 Both are already fixed in the live code.
@@ -67,10 +72,10 @@ if (/^feed[0-9]+$/.test(a)) return changeFeed(Number(a.slice(4)));
 
 `changeFeed` is new in the live code, so on `main` only the condition needs to change.
 
-- [ ] Every sample opens, both by clicking and by direct link.
-- [ ] Feedback stays on the project and focuses the comment box.
-- [ ] Tests cover both.
-- [ ] The Made So Far listing points to the fixed revision.
+- [x] Every sample opens, both by clicking and by direct link.
+- [x] Feedback stays on the project and focuses the comment box.
+- [x] Tests cover both.
+- [x] The Made So Far listing points to the fixed revision.
 
 ## Then improve
 
