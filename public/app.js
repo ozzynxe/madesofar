@@ -1,3 +1,4 @@
+import { sharing } from "./sharing.mjs";
 import { projectStudio, recognition } from "./studio.mjs";
 import { houseCover, mast, mainFeeds, tabs, card, note } from "./board.mjs";
 import { previewTools, readDraft, resumeData } from "./creator-tools.mjs";
@@ -305,7 +306,7 @@ function render() {
       )
       .join("") +
     "</section>" +
-    btn("publish", i("plus") + "Share a project", "primary") +
+    btn("publish", i("plus") + "Add a project", "primary") +
     btn("alerts", bellIcon(), "bell", "Notifications") +
     btn(
       "account",
@@ -584,7 +585,7 @@ function detail(p) {
       p.collaboration.participant)
   );
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
-  main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${btn("copy", i("link") + "Copy link")}${p.mine ? btn("edit", "Edit project") : ""}</div>
+  main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${p.sample ? btn("copy", i("link") + "Copy link") : p.mine ? "" : btn("shareProject", i("share-2") + "Share project", "soft")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
  ${p.mine && !p.sample ? '<section id="creatorDesk" aria-label="Creator dashboard"></section>' : ""}
  <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
@@ -1112,14 +1113,11 @@ document.onsubmit = async (ev) => {
       else {
         const panel = document.createElement("section");
         panel.className = "publishedNext";
-        panel.innerHTML = `<div><strong>${i("check")} Your project is ${d.visibility === "public" ? "public" : "unlisted"}</strong>
-          <p>Share the link so people can try it and leave feedback.${Number(d.testers) ? " Your tester request is in Exchange." : ""}${f.job?.() ? " Your collaboration brief is open." : ""}</p></div>
-          <div>${btn("copy", i("link") + "Copy link", "primary")}
-          ${f.job?.() ? '<button class="soft" type="button" id="seeTask">View opportunity</button>' : community.me && d.visibility === "public" && d.question && !Number(d.testers) ? '<a href="/exchange">Request testers →</a>' : ""}
-          ${btn("dismissNext", i("x"), "", "Dismiss")}</div>`;
+        panel.innerHTML = `<div class="publishHeading"><strong>${i("check")} Your project is ${d.visibility === "public" ? "public" : "unlisted"}</strong>${btn("dismissNext", i("x"), "", "Dismiss")}</div>
+          <div class="afterShare"></div>
+          <div class="nextTask">${f.job?.() ? '<button class="soft" type="button" id="seeTask">View opportunity</button>' : community.me && d.visibility === "public" && d.question && !Number(d.testers) ? '<a href="/exchange">Request testers →</a>' : ""}${Number(d.testers) ? "Your tester request is in Exchange." : ""}</div>`;
         main.prepend(panel);
-        const copy = main.querySelector('.back [data-a="copy"]');
-        if (copy) copy.style.display = "none";
+        sharing(panel.querySelector(".afterShare"), active, { e, i });
         if ($("#seeTask")) $("#seeTask").onclick = () => $(".improve")?.click();
       }
     } else {
@@ -1317,7 +1315,16 @@ document.onclick = async (ev) => {
     if (a === "edit") editor(active);
     if (a === "dismissNext") {
       $(".publishedNext")?.remove();
-      $('.back [data-a="copy"]').style.display = "";
+    }
+    if (a === "shareProject" && p && !p.sample) {
+      const inline = $(".afterShare");
+      if (inline && !modal.open) {
+        inline.scrollIntoView({ block: "start" });
+        inline.querySelector("button").focus({ preventScroll: true });
+        return;
+      }
+      dialog("Share project", '<div class="projectShare"></div>');
+      sharing(modal.querySelector(".projectShare"), p, { e, i });
     }
     if (a === "close") modal.close();
     if (a === "copy") {

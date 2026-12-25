@@ -38,7 +38,7 @@ Share project accepts a URL. Generate preview visits a public HTTPS page using C
 
 Open My projects and select a project you own. Guest owners need their original browser. Visits and app opens are repeatable actions over 30 UTC days, excluding the creator. Feedback counts and project updates cover the full history. Traffic counting starts with this release.
 
-- Invite testers prepares editable personal, LinkedIn and X drafts. Copy a draft or use the device share menu. Anyone receiving an unlisted link can open it.
+- Share project opens an editable preview for X, LinkedIn, WhatsApp and email. X, WhatsApp and email include a suggested message. LinkedIn opens with the link, and Copy caption provides text to paste. The same options appear immediately after publishing. Visitors can share from a card or project page. Unlisted projects use a generic draft and preview. Anyone with the link can open the project.
 - Review feedback can mark an item addressed or reopen it. Thanking a commenter adds a visible badge. Private reports remain separate from public comments and Exchange ratings.
 - Send to my agent prepares an editable brief without an API key. Only unresolved comments are selected initially. Include individual private reports deliberately, check for sensitive text and copy the brief into your own agent. No automatic transfer takes place.
 - Post update adds a dated note visible to everyone with the project link. Updates can be edited and deleted. The title, text and credit in an update are the creator’s responsibility.

@@ -1387,3 +1387,253 @@ footer .accessInfo {
     font-size: 4.5vw;
   }
 }
+
+/* The same sharing controls appear after publication and in the project dialog. */
+.footActions [data-a="shareProject"] {
+  min-width: 32px;
+  min-height: 32px;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.footActions [data-a="shareProject"]:hover {
+  background: #e8edff;
+  color: var(--purple);
+}
+.footActions [data-a="shareProject"] i {
+  width: 17px;
+  height: 17px;
+}
+dialog:has(.projectShare) {
+  width: min(540px, 94%);
+}
+.shareKit {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shareKit p {
+  margin: 0;
+  line-height: 1.45;
+  font-size: 13px;
+  color: #50514c;
+}
+.shareKit .shareWarning {
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--yellow);
+  border-radius: 4px;
+}
+.shareChannels {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.shareChannels button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 13px;
+  letter-spacing: -0.25px;
+}
+.shareChannels span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  font-size: 21px;
+  border-radius: 12px;
+  color: white;
+  background: var(--purple);
+}
+.shareChannels i {
+  height: 21px;
+  width: 21px;
+}
+.shareChannels [data-channel="X"] span {
+  background: var(--ink);
+}
+.shareChannels [data-channel="LinkedIn"] span {
+  background: #0a66c2;
+  font: 900 24px Arial;
+}
+.shareChannels [data-channel="WhatsApp"] span {
+  background: #12845d;
+}
+.shareChannels .linkCopy span {
+  color: var(--ink);
+  background: var(--yellow);
+}
+.shareChannels button:hover span {
+  box-shadow:
+    0 0 0 2px var(--sheet),
+    0 0 0 3px var(--ink);
+}
+.shareDraft {
+  min-width: 0;
+}
+.shareDraft label,
+.publishHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 750;
+  margin-bottom: 8px;
+  gap: 5px;
+}
+.shareDraft select {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 60%;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffefa;
+}
+.shareDraft .copyText {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 9px 9px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  min-height: 115px;
+  height: 126px;
+  resize: vertical;
+}
+.shareCardView {
+  display: flex;
+  gap: 12px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-top: none;
+  border-radius: 0 0 9px 9px;
+  padding: 10px;
+  align-items: center;
+}
+.shareCardView img {
+  width: 26%;
+  aspect-ratio: 1.4;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.shareCardView .shareMark {
+  width: 42px;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.shareCardView > div {
+  min-width: 0;
+}
+.shareCardView small {
+  background: transparent;
+  color: #575850;
+  padding: 0;
+  display: block;
+  font-weight: 500;
+  font-size: 12px;
+}
+.shareCardView b,
+.shareCardView p {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.shareCardView p {
+  font-size: 13px;
+}
+.shareStatus {
+  font-size: 14px;
+  color: #1432b3;
+  overflow-wrap: anywhere;
+}
+.shareStatus:empty,
+.publishedNext .nextTask:empty {
+  display: none;
+}
+.publishedNext:has(.afterShare) {
+  display: block;
+  background: #fffefa;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 2px var(--ink);
+}
+.publishedNext .publishHeading strong {
+  font-size: 19px;
+  color: var(--ink);
+}
+.publishedNext .nextTask:not(:empty) {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.afterShare {
+  scroll-margin: 20px;
+}
+@media (min-width: 850px) {
+  .afterShare {
+    grid-template-columns: 1fr 1.15fr;
+    column-gap: 30px;
+    align-items: start;
+    grid-auto-flow: row;
+  }
+  .afterShare .shareDraft {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+  }
+  .afterShare > :not(.shareDraft) {
+    grid-column: 1;
+  }
+}
+@media (max-width: 520px) {
+  .shareChannels button {
+    font-size: 12px;
+    letter-spacing: -0.5px;
+  }
+  .shareChannels span {
+    width: 38px;
+    height: 38px;
+  }
+  .shareKit .studioActions {
+    gap: 6px;
+  }
+  .shareKit .studioActions button {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .shareDraft label {
+    font-size: 14px;
+  }
+  .shareDraft select {
+    max-width: 55%;
+  }
+  .footActions {
+    gap: 3px;
+  }
+  .footActions button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 365px) {
+  .shareChannels button {
+    font-size: 11px;
+  }
+  .footActions button:first-child i {
+    display: none;
+  }
+}
+
+.publishedNext .publishHeading strong {
+  flex-wrap: nowrap;
+  gap: 6px;
+  line-height: 1.2;
+}
+@media (max-width: 365px) {
+  .publishedNext .publishHeading strong {
+    font-size: 16px;
+  }
+}

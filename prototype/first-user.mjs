@@ -124,6 +124,26 @@ try {
     }
     await click(".flowFooter .primary");
     await el(".publishedNext").waitFor();
+    assert.equal(await el(".afterShare [data-channel]").count(), 4);
+    assert.equal(await el(".afterShare select").inputValue(), "X");
+    assert.ok(
+      (await el(".afterShare textarea").inputValue()).includes(page.url()),
+    );
+    assert.equal(
+      await el(".afterShare .shareWarning").count(),
+      visibility === "public" ? 0 : 1,
+    );
+    assert.equal(
+      await el(".afterShare .shareCardView b").innerText(),
+      visibility === "public" ? "Guest example public" : "Made So Far",
+    );
+    if (visibility === "unlisted")
+      assert.doesNotMatch(
+        await el(".afterShare textarea").inputValue(),
+        /Guest example/,
+      );
+    await click("[data-a=dismissNext]");
+    assert.equal(await el(".afterShare").count(), 0);
     const shared = await (
       await page.request.get(base + "/api?id=" + page.url().split("/").pop())
     ).json();
@@ -294,18 +314,82 @@ try {
     404,
   );
   await visit("/p/" + id);
-  await click("#creatorDesk .invite");
-  const invitation = el(".studioForm textarea");
+  // Capture the browser handoff without visiting social sites or contacting anyone.
+  const intercept = async (tab) =>
+    tab.evaluate(() => {
+      window.opened = [];
+      window.open = (url, where, flags) =>
+        window.opened.push({ url, where, flags });
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text) => {
+            window.copied = text;
+          },
+        },
+      });
+    });
+  await intercept(page);
+  await click("#creatorDesk [data-a=shareProject]");
+  const invitation = el(".projectShare textarea");
   assert.ok((await invitation.inputValue()).includes(base + "/p/" + id));
+  assert.match(await invitation.inputValue(), /I'm building Mobile demo/);
+  const draft = "I made this & I’d love feedback #build + 50%";
+  await invitation.fill(draft);
+  await click('[data-channel="X"]');
+  const opened = await page.evaluate(() => window.opened);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].flags, "noopener,noreferrer");
+  assert.equal(
+    new URL(opened[0].url).searchParams.get("text"),
+    draft + "\n" + base + "/p/" + id,
+  );
+  await el(".projectShare select").selectOption("Personal");
   await invitation.fill("Edited personal invitation");
-  for (const key of ["LinkedIn", "X"]) {
-    await click('[data-template="' + key + '"]');
-    assert.ok((await invitation.inputValue()).includes(base + "/p/" + id));
-  }
-  await click('[data-template="Personal"]');
-  assert.equal(await invitation.inputValue(), "Edited personal invitation");
+  await click('[data-channel="WhatsApp"]');
+  await click('[data-channel="LinkedIn"]');
+  await click(".projectShare .copyDraft");
+  assert.match(
+    await page.evaluate(() => window.copied),
+    /I'm building Mobile demo/,
+  );
+  await click(".projectShare .linkCopy");
+  assert.equal(await page.evaluate(() => window.copied), base + "/p/" + id);
+  const links = await page.evaluate(() => window.opened.map((x) => x.url));
+  assert.equal(
+    new URL(links[1]).searchParams.get("text"),
+    "Edited personal invitation\n" + base + "/p/" + id,
+  );
+  assert.equal(new URL(links[2]).searchParams.get("url"), base + "/p/" + id);
+  await el(".projectShare select").selectOption("X");
+  assert.equal(await invitation.inputValue(), draft);
   const close = () => click('dialog [data-a="close"]');
   await close();
+  await guest.goto(base + "/");
+  await intercept(guest);
+  await guest.locator('[data-id="' + id + '"] [data-a="shareProject"]').click();
+  assert.match(
+    await guest.locator(".projectShare textarea").inputValue(),
+    /I found Mobile demo/,
+  );
+  await guest.locator('.projectShare [data-channel="X"]').click();
+  const visitorText = new URL(
+    await guest.evaluate(() => window.opened[0].url),
+  ).searchParams.get("text");
+  assert.ok(visitorText.includes(base + "/p/" + id));
+  assert.doesNotMatch(visitorText, /I'm building|Private observations/);
+  assert.equal(guest.url(), base + "/");
+  await guest.goto(base + "/p/" + other);
+  await guest.locator('.back [data-a="shareProject"]').click();
+  await guest.locator(".projectShare .shareWarning").waitFor();
+  assert.doesNotMatch(
+    await guest.locator(".projectShare textarea").inputValue(),
+    /Another project/,
+  );
+  assert.equal(
+    await guest.locator(".projectShare .shareCardView b").innerText(),
+    "Made So Far",
+  );
+  await guest.locator('dialog [data-a="close"]').click();
   await click(".toAgent");
   await click(".prepareBrief");
   const brief = el("textarea[aria-label='Agent brief']");

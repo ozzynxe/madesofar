@@ -4,7 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { creatorTools } from "./creator.mjs";
 import { commercial } from "./commercial.mjs";
 import { community } from "./community.mjs";
-import { agentBrief, invitations } from "./public/studio.mjs";
+import { invitations, shareTarget } from "./public/sharing.mjs";
+import { agentBrief } from "./public/studio.mjs";
 
 test("existing comments retain a stable reference, thanks are idempotent and reports stay private", (t) => {
   const db = new DatabaseSync(":memory:");
@@ -119,4 +120,36 @@ test("agent handoff strips identity fields and invites preserve the feedback lin
     invitations(p, "https://example.org/p/123"),
   ))
     assert.ok(draft.includes("https://example.org/p/123"));
+});
+test("sharing encodes the right draft and limits unlisted details", () => {
+  const link = "https://madesofar.com/p/example";
+  const p = {
+    title: "Calendar & Co\r\nBcc: other@example.org",
+    question: "Can you find + & #?",
+    visibility: "public",
+    mine: true,
+  };
+  const drafts = invitations(p, link);
+  const target = (key) => new URL(shareTarget(key, p, link, drafts));
+  assert.equal(target("X").pathname, "/intent/tweet");
+  assert.equal(target("X").searchParams.get("text"), drafts.X);
+  assert.equal(target("LinkedIn").hostname, "www.linkedin.com");
+  assert.deepEqual([...target("LinkedIn").searchParams], [["url", link]]);
+  assert.equal(target("WhatsApp").hostname, "wa.me");
+  assert.equal(target("WhatsApp").searchParams.get("text"), drafts.Personal);
+  const email = target("Email");
+  assert.equal(email.protocol, "mailto:");
+  assert.doesNotMatch(email.searchParams.get("subject"), /[\r\n]/);
+  assert.deepEqual([...email.searchParams.keys()], ["subject", "body"]);
+  assert.ok(email.searchParams.get("body").includes(link));
+  const hidden = { ...p, visibility: "unlisted" };
+  const privateDraft = invitations(hidden, link);
+  for (const key of ["X", "LinkedIn", "WhatsApp", "Email"]) {
+    const url = decodeURIComponent(
+      shareTarget(key, hidden, link, privateDraft),
+    );
+    assert.ok(url.includes(link));
+    assert.doesNotMatch(url, /Calendar|Bcc|find/);
+  }
+  assert.throws(() => shareTarget("custom", p, link, drafts));
 });

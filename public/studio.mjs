@@ -12,14 +12,6 @@ export function recognition(c) {
       : "")
   );
 }
-export function invitations(p, link) {
-  const question = p.question || "What was easy, and where did you get stuck?";
-  return {
-    Personal: `Could you try ${p.title} and give me a little feedback?\n\n${question}\n\nYou can comment or leave a private report here.\n${link}`,
-    LinkedIn: `I'm building ${p.title}.${p.description ? " " + p.description : ""}\n\nI'd love a fresh perspective. ${question}\n\nTry it and leave feedback on Made So Far.\n${link}`,
-    X: `I'm building ${Array.from(p.title).slice(0, 65).join("")}. Can you try it?\n\n${Array.from(question).length > 115 ? "What could I make clearer?" : question}\n\n${link}`,
-  };
-}
 export function agentBrief(p, selected) {
   const rows = selected.map((item) =>
     item.kind === "comment"
@@ -48,7 +40,6 @@ export function agentBrief(p, selected) {
 export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
   const host = document.querySelector("#creatorDesk"),
     timeline = document.querySelector("#projectLog");
-  const link = location.origin + "/p/" + p.id;
   const api = (action, data = {}) => post(action, { id: p.id, ...data });
   const open = (title, body) => {
     dialog(
@@ -74,51 +65,6 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
         status(box, "Copy the selected text with your device’s copy command.");
       }
     };
-  }
-  function share() {
-    const drafts = invitations(p, link);
-    const box = open(
-      "Invite testers",
-      `
-    <p>${p.visibility === "public" ? "Your listing is public." : "Unlisted project. Anyone who receives this link can open it. Posting the link publicly will give others access."} Edit the invitation before sharing.</p>
-    <div class="studioActions">${Object.keys(drafts)
-      .map((k) => `<button class="soft" data-template="${k}">${k}</button>`)
-      .join("")}</div>
-    <textarea aria-label="Invitation" class="copyText" rows="8"></textarea>
-    <div class="studioActions"><button class="primary doCopy">Copy invitation</button><button class="soft linkCopy">Copy link</button>${navigator.share ? '<button class="soft shareDevice">Share via device</button>' : ""}</div>`,
-    );
-    const text = box.querySelector("textarea");
-    let current;
-    const buttons = box.querySelectorAll("[data-template]");
-    for (const b of buttons)
-      b.onclick = () => {
-        if (current) drafts[current] = text.value;
-        current = b.dataset.template;
-        text.value = drafts[current];
-        for (const option of buttons)
-          option.setAttribute("aria-pressed", String(option === b));
-        status(box, "");
-      };
-    buttons[0].click();
-    copyControls(box);
-    box.querySelector(".linkCopy").onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(link);
-        status(box, "Project link copied.");
-      } catch {
-        status(box, link);
-      }
-    };
-    const native = box.querySelector(".shareDevice");
-    if (native)
-      native.onclick = async () => {
-        try {
-          await navigator.share({ text: text.value });
-        } catch (err) {
-          if (err.name !== "AbortError")
-            status(box, "Copy the invitation to share it manually.");
-        }
-      };
   }
   function update(entry) {
     const box = open(
@@ -191,11 +137,10 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       ...data.reports.map((x) => ({ ...x, kind: "report" })),
     ];
     if (!items.length) {
-      const box = open(
+      open(
         "Waiting for feedback",
-        '<p>Ask someone to try your app. Comments and private reports will appear here.</p><button class="primary invite">Invite testers</button>',
+        '<p>Ask someone to try your app. Comments and private reports will appear here.</p><button class="primary invite" data-a="shareProject">Share project</button>',
       );
-      box.querySelector(".invite").onclick = share;
       return;
     }
     const box = open(
@@ -304,8 +249,7 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
   host.innerHTML = `<div class="deskTitle"><b>${i("chart-no-axes-column")} Your dashboard</b><button class="refreshDesk">${i("refresh-cw")} Refresh</button></div>
  <dl class="deskStats"><dt>Loading results…</dt></dl>
  <p>Visits and app opens count actions over 30 days, excluding your own. Feedback and updates are all-time. Only you see this dashboard.</p>
- <div class="studioActions"><button class="primary invite">${i("send")} Invite testers</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
-  host.querySelector(".invite").onclick = share;
+ <div class="studioActions"><button class="primary invite" data-a="shareProject">${i("share-2")} Share project</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
   host.querySelector(".addUpdate").onclick = () => update();
   for (const [cls, mode] of [
     ["reviewDesk", "review"],
