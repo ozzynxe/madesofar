@@ -5,6 +5,7 @@
   "main": "server.mjs",
   "scripts": {
     "test": "node --test",
+    "test:sources": "npm run test:collaboration && MSF_SOURCE_TEST=zip node prototype/contribute.mjs && MSF_SOURCE_TEST=agent node prototype/contribute.mjs",
     "test:collaboration": "node prototype/contribute.mjs",
     "test:browser": "node prototype/first-user.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
@@ -16,10 +17,12 @@
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1197.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
+    "fflate": "^0.8.4",
     "google-auth-library": "^11.4.1",
     "ipaddr.js": "^2.5.0",
     "lucide-static": "^1.96.0",
-    "playwright-core": "^1.66.1"
+    "playwright-core": "^1.66.1",
+    "yauzl": "^3.4.0"
   },
   "bin": {
     "madesofar-share": "./share.mjs"

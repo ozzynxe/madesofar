@@ -265,6 +265,9 @@ export function shareFlow({
   const pair = options.querySelector(".pair");
   task.before(pair);
   const visibility = label("visibility");
+  source.addEventListener("toggle", () => {
+    if (source.open) visibility.hidden = false;
+  });
   if (testers) visibility.after(testers, testerNote);
   const guide = el.dev_stack.closest("details");
   const hint = document.createElement("aside");
@@ -373,9 +376,11 @@ export function shareFlow({
     refreshVisibility();
     hint.textContent =
       "Choose Public to enable your selected goals. Your project will appear in Explore.";
-    if (selected("remix")) {
+    if (selected("remix") || selected("collaborate")) {
       job.after(source, guide);
-      source.open = true;
+      if (selected("remix")) source.open = true;
+      if (!selected("remix") && wasRemix && el.remixable)
+        el.remixable.checked = false;
       guide.open = false;
     } else {
       options.append(source, guide);
@@ -499,7 +504,7 @@ export function shareFlow({
       );
     if (session.login && selected("remix") && !el.remixable?.checked)
       return showError(
-        "Check a public repository with an open-source license and confirm the invitation to remix.",
+        "Check a licensed source ZIP or public repository and confirm the invitation to remix.",
       );
     if (el.remixable?.checked && el.visibility.value !== "public") {
       visibility.hidden = false;
@@ -547,7 +552,9 @@ export function shareFlow({
       [
         "Source",
         linked &&
-          linked.repository +
+          (linked.upload || linked.provider === "snapshot"
+            ? "Made So Far ZIP"
+            : linked.repository) +
             " · " +
             source.querySelector(".repoStatus b").textContent,
       ],
@@ -599,7 +606,7 @@ export function shareFlow({
        <legend>List this project on the noticeboard?</legend>
        <label><input type="radio" name="listingChoice" value="unlisted"><span>No, share by link only<small>Anyone with the link can open it. It won’t appear on the noticeboard.</small></span></label>
        <label><input type="radio" name="listingChoice" value="public"><span>Yes, list it publicly<small>Anyone can find it on the noticeboard. Shared links can show the title, description and cover.</small></span></label>
-       ${publicOnly() || el.remixable?.checked ? "<aside>Your selected options require a public listing. Go back to change them.</aside>" : ""}
+       ${publicOnly() || linked?.upload || el.remixable?.checked ? "<aside>Your selected options require a public listing. Go back to change them.</aside>" : ""}
       </fieldset>
       <dl>${rows
         .filter(([, v]) => v)
@@ -607,7 +614,8 @@ export function shareFlow({
         .join("")}</dl>
       ${!session.login ? "<aside>Keep this browser to manage your project.</aside>" : ""}`;
     const choice = review.querySelector(".listingChoice");
-    const needsListing = publicOnly() || !!el.remixable?.checked;
+    const needsListing =
+      publicOnly() || !!linked?.upload || !!el.remixable?.checked;
     for (const input of choice.querySelectorAll("input")) {
       input.checked = input.value === el.visibility.value;
       input.disabled = needsListing && input.value === "unlisted";
@@ -658,7 +666,12 @@ export function shareFlow({
     if (result.captureId) ideas.offer(result.captureId);
     f.saveDraft();
     if (result.cover || result.captureId || getCover()) embedding.run();
-    if (selected("remix") && result.repository && !el.repository.value) {
+    if (
+      !el.confirmed &&
+      selected("remix") &&
+      result.repository &&
+      !el.repository.value
+    ) {
       el.repository.value = result.repository;
       el.repository.oninput();
     }

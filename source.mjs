@@ -152,6 +152,26 @@ export function sources({ sql, limited, creation }) {
       typeof input.remixable !== "boolean"
     )
       fail("Sign in and confirm the public source link.");
+    if (typeof input.upload === "string") {
+      project.source = {
+        upload: input.upload,
+        revision: input.revision,
+        remixable: input.remixable,
+      };
+      if (!input.upload) fail("Check your upload.");
+      return;
+    }
+    if (input.provider === "snapshot") {
+      const s = previous?.source;
+      if (
+        s?.provider !== "snapshot" ||
+        s.revision !== input.revision ||
+        (input.remixable && !s.openSource)
+      )
+        fail("Reload your project and check its source.", 409);
+      project.source = { ...s, remixable: input.remixable };
+      return;
+    }
     const repository = normalizeRepo(input.repository);
     const current = checks.get(repository);
     const old = previous?.source;
@@ -201,14 +221,17 @@ export function sources({ sql, limited, creation }) {
         remixes: creation.children(id),
         task: p.question,
         manifest: base + "/api/v1/projects/" + id + "/manifest",
-        source: s
-          ? {
-              ...s,
-              tree: s.repository + "/tree/" + s.revision,
-              archive: s.repository + "/archive/" + s.revision + ".zip",
-              clone: s.repository + ".git",
-            }
-          : null,
+        source:
+          s?.provider === "snapshot"
+            ? s
+            : s
+              ? {
+                  ...s,
+                  tree: s.repository + "/tree/" + s.revision,
+                  archive: s.repository + "/archive/" + s.revision + ".zip",
+                  clone: s.repository + ".git",
+                }
+              : null,
       };
     }
     if (collection) {

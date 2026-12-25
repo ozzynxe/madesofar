@@ -80,6 +80,9 @@ export function creations({ db, sql, run, social, landingPage }) {
       title: p.title,
       creator: social.account(row.owner)?.handle,
       repository,
+      ...(p.source.provider === "snapshot"
+        ? { archive: p.source.archive }
+        : {}),
       revision,
       license,
       licenseUrl,

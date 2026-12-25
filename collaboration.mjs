@@ -89,7 +89,7 @@ function sourceBase(p) {
   return {
     repository: s.repository,
     revision: s.revision,
-    archive: s.repository + "/archive/" + s.revision + ".zip",
+    archive: s.archive || s.repository + "/archive/" + s.revision + ".zip",
     license: s.license,
     licenseUrl: s.licenseUrl,
     development: p.development || null,
@@ -307,9 +307,7 @@ export function collaboration({ db, sql, run, social }) {
           typeof body.instant !== "boolean" ||
           (body.instant && !p.source?.openSource)
         )
-          fail(
-            "Link a public repository with a recognized open-source license first.",
-          );
+          fail("Share source with a recognized open-source license first.");
         board.instantRepository = body.instant ? p.source.repository : null;
       }
       board.enabled = body.enabled;

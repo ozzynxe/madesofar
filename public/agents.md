@@ -16,7 +16,10 @@ No key is required for these public GET endpoints.
 - /api/v1/projects/{id}/manifest returns schemaVersion 1, title, description,
   creator, kind, category, showcase, demo, task and source. Source is null
   when nothing is connected. Unlisted projects return 404.
-- /api/v1/projects/{id}/source returns the connected public GitHub repository,
+- /api/v1/projects/{id}/source returns source metadata. For provider "snapshot",
+  download archive without a key and verify its SHA-256 against the 64-character
+  revision before extracting in an empty directory. There is no clone URL.
+  For GitHub, this returns the connected public GitHub repository,
   pinned revision, tree, clone and ZIP archive URLs, license identifier,
   licenseUrl, openSource, remixable and checkedAt (Unix milliseconds).
   Unlinked projects return 404.
@@ -27,7 +30,7 @@ Automation, Game and Experiment. The remixable flag records the publisher's
 invitation. Review the license and notices at the pinned revision before reuse.
 A source link alone does not establish reuse rights or prove authorship.
 
-When asked to retrieve source, verify the expected repository and 40-character
+When asked to retrieve GitHub source, verify the expected repository and 40-character
 commit against the manifest. Use the archive URL in a fresh directory, or
 fetch the exact revision from the clone URL. For example, with a validated
 public GitHub HTTPS CLONE_URL and REVISION, in a new empty directory:
@@ -81,8 +84,8 @@ For authorized API publishing, POST /api/v1/projects with projects:write.
 Include the following fields as appropriate in addition to the creation fields:
 
     {
-      "remix": {"id":"<parent UUID>","revision":"<40-character commit>","changes":"Describe your changes"},
-      "components":[{"id":"<component UUID>","revision":"<40-character commit>"}],
+      "remix": {"id":"<parent UUID>","revision":"<pinned revision>","changes":"Describe your changes"},
+      "components":[{"id":"<component UUID>","revision":"<pinned revision>"}],
       "demoInfo":{"url":"https://example.org/demo","access":"guest","sampleData":true,"instructions":"Try the sample calendar."},
       "development":{"stack":"Node 22","install":"npm ci","start":"npm start","test":"npm test","environment":"PUBLIC_ENDPOINT"}
     }
@@ -95,7 +98,46 @@ Manifests expose the remix parent, ancestors, components and direct public
 remixes. The original owner is notified once at first public listing.
 Do not place secrets, private instructions or passwords in any field.
 
-## Connect public source
+## Share source without GitHub
+
+Offer a local ZIP for manual upload or stage one for the creator. Only include
+files the creator approves. Use a clean folder and a file allowlist. Inspect
+for secrets, private data and local settings before upload. Preserve licenses.
+Exclude dependencies, Git history, links, credentials and generated output.
+Show the file list and get approval before transmitting source. Limits are
+1.5 MB compressed, 6 MB expanded, 2 MB per file and 600 entries. Use a flat
+project root or one enclosing project directory. Ordinary files are repacked,
+without executable flags. Only a standard MIT LICENSE with a copyright line
+currently qualifies uploaded projects for open collaboration and remixing.
+Never add or change a license without permission.
+
+Use the source:stage permission for private uploads. POST /api/v1/snapshots
+with Authorization Bearer MADESOFAR_TOKEN and application/json. Send the ZIP
+as base64 in the archive field. Example for an approved source.zip in Node 22:
+
+    import {readFileSync} from "node:fs";
+    const archive=readFileSync("source.zip").toString("base64");
+    const result=await fetch("https://madesofar.com/api/v1/snapshots",{
+      method:"POST",redirect:"error",headers:{"Content-Type":"application/json",
+      Authorization:"Bearer "+process.env.MADESOFAR_TOKEN},body:JSON.stringify({archive})});
+    if(!result.ok)throw Error("Upload failed "+result.status);
+    console.log(await result.json());
+
+Return the upload code, revision and file list privately to the creator.
+They can paste the code into Share source → Send from my agent and review the
+actual repacked ZIP before publishing. The private code expires after one hour
+and works once on the same account. Do not retry a successful upload.
+
+Only with explicit publication approval and projects:write, use the normal
+project create or PATCH route with visibility "public" and this source object:
+
+    {"source":{"upload":"<upload code>","revision":"<returned SHA-256>","confirmed":true,"remixable":false}}
+
+Only invite remixes if authorized. Uploads remain pinned. Replacing a ZIP
+keeps past versions accessible. Unlisting pauses all downloads. Disconnecting
+source or switching to GitHub deletes all hosted versions from active storage.
+
+## Connect public GitHub source
 
 Use the repository field in a draft for a public GitHub URL. Ask the creator
 to check the repository and confirm the association. For authorized API

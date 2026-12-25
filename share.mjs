@@ -113,7 +113,7 @@ if (fields.kind || fields.repository) {
 if (fields.from || fields.revision || fields.changes) {
   if (
     !/^[a-f0-9-]{36}$/.test(fields.from || "") ||
-    !/^[a-f0-9]{40}$/.test(fields.revision || "") ||
+    !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(fields.revision || "") ||
     (fields.changes || "").length > 600
   )
     throw Error(

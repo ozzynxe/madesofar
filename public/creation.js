@@ -92,7 +92,7 @@ export function remixDialog(p, { dialog, e, editor }) {
   dialog(
     "Remix " + e(p.title),
     `<section class="remixDialog">
- <aside>Start an independent creation from commit ${s.revision.slice(0, 8)} by @${e(p.handle)}. Preserve attribution and review the <a href="${e(s.licenseUrl)}" target="_blank" rel="noreferrer">${e(s.license)} license ↗</a>.</aside>
+ <aside>Start an independent creation from version ${s.revision.slice(0, 8)} by @${e(p.handle)}. Preserve attribution and review the <a href="${e(s.licenseUrl)}" target="_blank" rel="noreferrer">${e(s.license)} license ↗</a>.</aside>
  <label>What would you like to create?<textarea maxlength="600" placeholder="Adapt this for my team…" id="idea"></textarea></label>
  <button class="primary" id="copyPlan">Copy instructions for my agent</button>
  <div role="status"></div><details><summary>View instructions</summary><textarea aria-label="Agent instructions" readonly></textarea></details>
@@ -119,8 +119,8 @@ export function remixDialog(p, { dialog, e, editor }) {
         p.id +
         "/manifest.",
       "Create an independent remix of " +
-        s.repository +
-        " at commit " +
+        (s.archive || s.repository) +
+        " at version " +
         s.revision +
         ". Confirm the revision, license and notices before reuse. Preserve attribution to @" +
         p.handle +
@@ -215,7 +215,7 @@ export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
  <section id="remixes" class="creationSection" hidden><h3>Project lineage</h3>
  ${history.map(href).join("")}
  <div class="currentNode">${i("git-branch")} ${e(p.title)} · This creation</div>
- ${p.remix ? `<a href="${e(p.remix.repository)}/tree/${p.remix.revision}" target="_blank" rel="noreferrer">Original source · ${e(p.remix.license)} ↗</a>` : ""}
+ ${p.remix ? `<a href="${e(p.remix.archive || p.remix.repository + "/tree/" + p.remix.revision)}" target="_blank" rel="noreferrer">Original source · ${e(p.remix.license)} ↗</a>` : ""}
  <h3>Public remixes</h3>${p.remixes?.map((x) => `<a class="branchLink" href="/p/${x.id}">${e(x.title)} · @${e(x.creator)}<span>${e(x.changes)}</span></a>`).join("") || "<p>No public remixes yet.</p>"}</section>`,
   );
   if (source) left.querySelector("#code").prepend(source);

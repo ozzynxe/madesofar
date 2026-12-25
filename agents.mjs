@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const scopes = [
+  "source:stage",
   "projects:write",
   "tests:request",
   "feedback:read",
@@ -18,6 +19,7 @@ const categories = [
   "Other",
 ];
 export function agents({
+  uploads,
   source,
   boards,
   db,
@@ -115,7 +117,11 @@ export function agents({
       for await (const chunk of req) {
         if (
           (size += chunk.length) >
-          (path.endsWith("/collaboration") ? 600000 : 16384)
+          (path === "/api/v1/snapshots"
+            ? 2050000
+            : path.endsWith("/collaboration")
+              ? 600000
+              : 16384)
         )
           return send({ error: "Payload too large." }, 413);
         chunks.push(chunk);
@@ -134,6 +140,14 @@ export function agents({
       permissions = JSON.parse(key.permissions);
     if (!social.access.allowed(owner, "agents")) return send({}, 403);
     social.access.track("agentCalls", owner);
+    if (path === "/api/v1/snapshots" && method === "POST") {
+      if (
+        !permissions.includes("source:stage") &&
+        !permissions.includes("projects:write")
+      )
+        return send({ error: "Requires source:stage" }, 403);
+      return send(await uploads.stage(owner, body.archive), 201);
+    }
     if (path === "/api/v1/repositories/inspect" && method === "POST") {
       if (!permissions.includes("projects:write"))
         return send({ error: "Requires projects:write" }, 403);

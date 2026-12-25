@@ -825,7 +825,7 @@ function editor(p = {}) {
    .join("")}</select></label></div>
  <label>Creation type${typeSelect(p.kind)}</label>
  ${extras(p, list, e)}
- <details class="sectionForm sourceForm" ${p.source || p.repository ? "open" : ""}><summary>Connect public GitHub source</summary><div class="sourceEditor"></div></details>
+ <details class="sectionForm sourceForm" ${p.source || p.repository ? "open" : ""}><summary>Share source · ZIP, agent or GitHub</summary><div class="sourceEditor"></div></details>
  <label>Cover image (optional)<input type="file" accept="image/*"></label>
  <details class="localDemo"><summary>${p.demo ? "Replace or remove HTML demo" : "Add a standalone demo"}</summary>
  <aside>One HTML file with inline CSS and scripts, up to 400 KB. Use sample data only. Anyone with the link can read the file. External resources and API requests are blocked by the demo policy.</aside>
@@ -974,7 +974,7 @@ function editor(p = {}) {
   const lock = (busy) => {
     capture.disabled = busy;
     f.querySelector("button.primary").disabled = busy || !!f.dataset.stale;
-    f.querySelector("[type=file]").disabled = busy;
+    f.querySelector('input[accept="image/*"]').disabled = busy;
     f.elements.url.readOnly = busy;
   };
   capture.onclick = async () => {
@@ -999,7 +999,7 @@ function editor(p = {}) {
       lock(false);
     }
   };
-  f.querySelector("input[type=file]").onchange = async (ev) => {
+  f.querySelector('input[accept="image/*"]').onchange = async (ev) => {
     lock(true);
     try {
       const img = await createImageBitmap(ev.target.files[0]),

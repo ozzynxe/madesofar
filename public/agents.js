@@ -1,4 +1,6 @@
 const permissions = {
+  "source:stage":
+    "Upload private ZIPs for your review without permission to publish",
   "collaboration:read":
     "Read your boards, private applications, reviews and change files",
   "collaboration:contribute":
@@ -6,7 +8,7 @@ const permissions = {
   "collaboration:manage":
     "Set participation rules, manage tasks and accept contributions",
   "projects:write":
-    "Publish and edit projects, including visibility and public source links",
+    "Publish and edit projects, including visibility and public source and uploaded snapshots",
   "tests:request": "Use credits to request testers",
   "feedback:read": "Read public comments and private test notes",
   "summary:read": "Generate AI summaries of public comments via OpenAI",

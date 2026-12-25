@@ -10,6 +10,7 @@ import {
 import { commercial } from "./commercial.mjs";
 import { homePreview, isHome } from "./public/preview.mjs";
 import { creations, ready } from "./creations.mjs";
+import { snapshots } from "./snapshots.mjs";
 import { sources } from "./source.mjs";
 import { collaboration } from "./collaboration.mjs";
 import { agents } from "./agents.mjs";
@@ -70,6 +71,7 @@ const studio = creatorTools({ db, sql, run, social, access });
 const member = accounts(db),
   challengesFor = challenges();
 function save(key, owner, row, data, demoChanged = false) {
+  uploads.attach(key, owner, data);
   if (data.remix && !access.allowed(owner, "remix")) throw Error();
   if (!row) access.launch(key, owner, data);
   const previous = row ? JSON.parse(row.data) : null;
@@ -143,8 +145,16 @@ if (origin)
         .catch(() => console.warn("Availability check skipped")),
     60000,
   ).unref();
+const uploads = snapshots({
+  db,
+  sql,
+  run,
+  limited,
+  origin: origin || "http://127.0.0.1:" + (process.env.PORT || 3000),
+});
 const source = sources({ sql, limited, creation });
 const agent = agents({
+  uploads,
   source,
   boards,
   db,
@@ -236,6 +246,8 @@ export const server = createServer(async (req, res) => {
       !["http://127.0.0.1:" + port, "http://localhost:" + port].includes(base)
     )
       return send({}, 403);
+    if (path.startsWith("/snapshots/") && req.method === "GET")
+      return uploads.serve(path, res, client);
     if (path === "/api/v1/opportunities" && req.method === "GET") {
       if (limited("discover:" + client, 60))
         return send({ error: "Please retry in a minute." }, 429);
@@ -869,6 +881,16 @@ export const server = createServer(async (req, res) => {
         }),
       );
     }
+    if (action === "previewSource" && session)
+      return send(uploads.preview(owner, body.upload));
+    if (action === "stageSource" || action === "reviewSource") {
+      if (!session) return send({ error: "Sign in to share source." }, 401);
+      return send(
+        action === "stageSource"
+          ? await uploads.stage(owner, body.archive)
+          : uploads.review(owner, body.upload),
+      );
+    }
     if (action === "inspectSource") {
       if (!session)
         return send({ error: "Sign in to link a repository." }, 401);
@@ -1117,6 +1139,7 @@ export const server = createServer(async (req, res) => {
         for (const table of [
           "projects",
           "contributionPatches",
+          "snapshots",
           "projectTraffic",
           "projectUpdates",
           "comments",

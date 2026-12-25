@@ -16,3 +16,5 @@ Use --local only for local development. Use --kind for Application, Component, T
 For a remix, retain the original Made So Far project ID and source revision via --from and --revision and use --changes for the actual improvements. Share the new working URL. Confirm reuse rights, preserve license notices and do not silently omit credit.
 
 Choose --mode live, external or demo as requested. For a separate sample app use --mode demo --demoUrl with the public HTTPS address and --instructions with a safe first task. See the agent guide for optional /demo/madesofar setup. Keep authentication and private workspaces protected.
+
+For source sharing without GitHub, follow the private ZIP staging flow in /agents.md. Show the proposed file list before uploading. Exclude credentials, private data, version history and dependencies. Keep license notices. Use a source:stage key from the secret manager with the creator's approval and return the upload code privately for review in Share source. Never publish source based on approval to stage it. A creator can also upload a clean ZIP directly.
