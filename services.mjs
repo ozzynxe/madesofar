@@ -7,11 +7,11 @@ const {
 export const github = !!(client_id && secret),
   ai = !!key;
 const pending = new Map();
-export function authorize(token, base) {
+export function authorize(token, base, review) {
   const redirect_uri = base + "/auth/callback";
   const state = randomBytes(32).toString("hex"),
     verifier = randomBytes(32).toString("base64url");
-  pending.set(token, { state, verifier, base });
+  pending.set(token, { state, verifier, base, review });
   setTimeout(() => {
     if (pending.get(token)?.state === state) pending.delete(token);
   }, 600000).unref();
@@ -29,7 +29,10 @@ export function authorize(token, base) {
     })
   );
 }
-export async function identify(token, params, base) {
+export function reviewing(token) {
+  return !!pending.get(token)?.review;
+}
+export async function identify(token, params, base, verifyRepository) {
   const redirect_uri = base + "/auth/callback";
   const record = pending.get(token);
   if (
@@ -60,7 +63,12 @@ export async function identify(token, params, base) {
   });
   const { id, login } = await user.json();
   if (!user.ok || !Number.isSafeInteger(id) || !login) throw Error();
-  return { owner: "github:" + id, login };
+  if (
+    record.review &&
+    !(await verifyRepository(record.review, id, access_token))
+  )
+    throw Error();
+  return { owner: "github:" + id, login, review: record.review };
 }
 export async function summarize(messages, meter = () => {}) {
   const r = await fetch("https://api.openai.com/v1/responses", {

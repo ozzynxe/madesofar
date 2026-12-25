@@ -194,7 +194,6 @@ export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
     "beforeend",
     `<div class="creationTabs" aria-label="Creation sections">${tabs.map(([k, label]) => `<button data-section="${k}">${label}</button>`).join("")}</div>
  <section id="overview" class="creationSection">
- <h3>About this creation</h3><p>${e(p.description || p.category)}</p>
  ${p.remix ? `<div class="originBox">Remixed from ${href(p.remix)}<p>${e(p.remix.changes)}</p></div>` : ""}
  <h3>Try it</h3>
  <div class="demoState">${p.demo ? "Local HTML demo" : status ? (status.reachable ? "Page reachable" : "Last page check failed") + " · " + e(new Date(status.checked).toLocaleString()) : "Page not checked yet"}</div>

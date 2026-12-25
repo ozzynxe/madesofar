@@ -74,6 +74,11 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
   }
   const session = (r) => r.headers.get("set-cookie").split(";")[0];
   const guest = session(await request("/session"));
+  assert.deepEqual(
+    await (await request("/api", guest)).json(),
+    [],
+    "a new site starts without fictional projects",
+  );
   const publish = {
     action: "publish",
     title: "Timer",

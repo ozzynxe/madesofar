@@ -306,6 +306,7 @@ export function resumeData(d) {
   return {
     draft: true,
     resumed: d,
+    curationId: d.curationId,
     visibility: "unlisted",
     url,
     title,
@@ -363,6 +364,7 @@ export function draftTools({
     const data = {
       key,
       saved: Date.now(),
+      curationId: p.curationId,
       fields,
       goals: selectedKeys().join(","),
       from: p.from,

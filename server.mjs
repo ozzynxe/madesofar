@@ -1,3 +1,4 @@
+import { curation, verifyRepository } from "./curation.mjs";
 import {
   accounts,
   challenges,
@@ -16,6 +17,7 @@ import { capture, landingPage, diagnose, frameAllowed } from "./capture.mjs";
 import {
   authorize,
   identify,
+  reviewing,
   github,
   ai,
   summarize,
@@ -61,6 +63,7 @@ const sql = (q, ...a) => db.prepare(q).all(...a);
 const run = (q, ...a) => db.prepare(q).run(...a);
 const social = community(db, sql, run);
 const access = commercial(db);
+const discovery = curation(db, limited);
 social.access = access;
 const member = accounts(db),
   challengesFor = challenges();
@@ -145,123 +148,6 @@ const agent = agents({
   save,
   summary,
 });
-const samples = [
-  [
-    "waves",
-    "Sonic Bloom",
-    "Mix ambient sounds for deep work and relaxation.",
-    "Music",
-    "Leo Park",
-    12,
-    128,
-    "Which sound would you add to the mix?",
-  ],
-  [
-    "habits",
-    "Daymark",
-    "A simple, colorful weekly habit tracker.",
-    "Productivity",
-    "Maya Chen",
-    47,
-    94,
-    "Is it clear how to mark a habit complete?",
-  ],
-  [
-    "timer",
-    "Stilltime",
-    "A focus timer with peaceful landscapes.",
-    "Productivity",
-    "Jon Bell",
-    11,
-    76,
-    "How does the timer feel during a work session?",
-  ],
-  [
-    "code",
-    "JSON Lens",
-    "Format and validate JSON right in your browser.",
-    "Developer tools",
-    "Ana Costa",
-    32,
-    65,
-    "",
-  ],
-  [
-    "colors",
-    "Hue Studio",
-    "Generate fresh color palettes in one click.",
-    "Design",
-    "Finn West",
-    53,
-    58,
-    "Which export formats do you need?",
-  ],
-  [
-    "game",
-    "Cloud Hop",
-    "A tiny arcade game above the clouds.",
-    "Games",
-    "Nina Fox",
-    5,
-    46,
-    "",
-  ],
-];
-for (const [
-  id,
-  title,
-  description,
-  category,
-  name,
-  avatar,
-  likes,
-  question,
-] of samples) {
-  if (sql("select id from projects where id=?", id).length) continue;
-  run(
-    "insert into projects values(?,?,?)",
-    id,
-    "seed",
-    JSON.stringify({
-      title,
-      description,
-      category,
-      name,
-      avatar,
-      likes,
-      question,
-      visibility: "public",
-      sample: true,
-    }),
-  );
-  const ideas = {
-    waves: [
-      "Add a fireplace loop.",
-      "I’d love to save a mix.",
-      "Rain and wind work well together.",
-    ],
-    habits: ["A streak counter would be useful.", "Love the weekly layout."],
-    timer: [
-      "Could we get a five minute break?",
-      "The Start button is easy to spot.",
-    ],
-    code: ["Add a copy button."],
-    colors: ["CSS variables please!", "I would use a Figma export."],
-    game: ["The jumps feel quick!"],
-  };
-  ideas[id].forEach((message, i) =>
-    run(
-      "insert into comments values(?,?,?)",
-      id,
-      "seed",
-      JSON.stringify({
-        message,
-        name: ["Ella", "Max", "Jo"][i],
-        type: i ? "General" : "Idea",
-      }),
-    ),
-  );
-}
 const types = {
   md: "text/plain; charset=utf-8",
   html: "text/html",
@@ -362,6 +248,8 @@ export const server = createServer(async (req, res) => {
                   "/share",
                   "/my-projects",
                   "/admin",
+                  "/curate",
+                  "/invite",
                   "/saved",
                 ].includes(path) ||
                 path == "/"
@@ -448,7 +336,9 @@ export const server = createServer(async (req, res) => {
       });
     }
     if (path.startsWith("/auth/")) {
-      if (session) return send({}, 403);
+      const reviewingInvite =
+        path === "/auth/callback" && req.method === "GET" && reviewing(token);
+      if (session && !reviewingInvite) return send({}, 403);
       if (limited("auth:" + client, 40))
         return send({ error: "Please retry in a minute." }, 429);
       const key = base + ":" + token;
@@ -504,12 +394,22 @@ export const server = createServer(async (req, res) => {
       try {
         let user, subject;
         if (path === "/auth/callback" && viaGithub)
-          user = await identify(token, url.searchParams, base);
+          user = await identify(
+            token,
+            url.searchParams,
+            base,
+            verifyRepository,
+          );
         else if (!get && path === "/auth/email/verify" && emailEnabled)
           subject = challengesFor.email(key, body.proof);
         else if (!get && path === "/auth/google" && googleAvailable)
           subject = await challengesFor.google(key, body.credential, googleId);
         else return send({}, 404);
+        if (session) {
+          if (!user?.review || session.owner !== user.owner) throw Error();
+          discovery.verify(user.review, session.owner);
+          return redirect("/invite?verified");
+        }
         db.exec("BEGIN IMMEDIATE");
         if (subject) user = member(subject);
         run(
@@ -542,9 +442,14 @@ export const server = createServer(async (req, res) => {
           Date.now() + 30 * 86400000,
         );
         db.exec("COMMIT");
+        if (user.review) {
+          discovery.verify(user.review, user.owner);
+          return redirect("/invite?verified");
+        }
         return get ? redirect("/") : send({ ok: true });
       } catch {
         if (db.isTransaction) db.exec("ROLLBACK");
+        if (reviewingInvite) return redirect("/invite?failed");
         return get
           ? redirect("/?signin=failed")
           : send(
@@ -819,6 +724,28 @@ export const server = createServer(async (req, res) => {
       if (get(id)?.owner !== owner || !ai) return send({}, 403);
       return await summary({ id, owner, client, send });
     }
+    if (action === "curation") {
+      if (req.headers.origin !== base) return send({}, 403);
+      if (
+        body.op === "verify" &&
+        (!github || (session && !owner.startsWith("github:")))
+      )
+        return send(
+          {
+            error:
+              "Use GitHub to sign in. If using another account, sign out and reopen the invitation.",
+          },
+          403,
+        );
+      return send(
+        await discovery.handle({
+          body,
+          owner: session?.owner,
+          admin: !!session && access.membership(owner).admin,
+          authorize: (review) => authorize(token, base, review),
+        }),
+      );
+    }
     if (action === "inspectSource") {
       if (!session)
         return send({ error: "Sign in to link a repository." }, 401);
@@ -888,6 +815,15 @@ export const server = createServer(async (req, res) => {
           400,
         );
       social.atomic(() => {
+        if (body.curationId) {
+          if (id || !session) throw Error();
+          discovery.publish(
+            body.curationId,
+            owner,
+            key,
+            data.source?.repository,
+          );
+        }
         save(key, owner, id ? get(id) : null, data, !!html);
         if (html) run("insert or replace into demos values(?,?)", key, html);
         else if (!data.demo) run("delete from demos where id=?", key);

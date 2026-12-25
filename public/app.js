@@ -1,3 +1,4 @@
+import { houseCover, mast, mainFeeds, tabs, card, note } from "./board.mjs";
 import { previewTools, readDraft, resumeData } from "./creator-tools.mjs";
 import { shareFlow } from "./share-flow.mjs";
 import { fillMetadata, homePreview, isHome } from "./preview.mjs";
@@ -35,6 +36,14 @@ const categories = [
   "Other",
 ];
 const session = await (await fetch("/session")).json();
+$("footer").insertAdjacentHTML(
+  "beforeend",
+  btn("tour", "How it works") +
+    btn("agentShare", "Share through my agent") +
+    (session.earlyAccess
+      ? '<span class="accessInfo">Free during early access. No credit card required.</span>'
+      : ""),
+);
 let list = [],
   view = "Explore",
   category = categories[0],
@@ -55,6 +64,7 @@ let community = { notices: [], following: [] },
       "?feed=collaborate": "Collaborate",
       "?feed=open": "Open source",
       "?feed=remix": "Remixable",
+      "?feed=feedback": "Needs feedback",
     }[location.search] || "Trending";
 const handle = () =>
   location.pathname.startsWith("/@") ? location.pathname.slice(2) : "";
@@ -65,6 +75,7 @@ const feeds = [
   "Fresh builds",
   "Collaborate",
   "Needs testers",
+  "Needs feedback",
   "Recently improved",
   "Following",
 ];
@@ -243,6 +254,16 @@ const routes = {
   Saved: "/saved",
   "My projects": "/my-projects",
 };
+function showDiscovery(root, mode) {
+  import("./curation.mjs")
+    .then(({ discovery }) => {
+      if (root.isConnected)
+        discovery({ root, mode, session, e, i, post, editor, categories });
+    })
+    .catch(
+      () => (root.textContent = "Could not load discovery. Refresh to retry."),
+    );
+}
 function render() {
   dispose();
   dispose = () => {};
@@ -261,7 +282,7 @@ function render() {
   $("nav").innerHTML =
     btn(
       "Explore",
-      `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#7045e8"/><path d="M7 25V15l6 7 6-12v15" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="23" r="3" fill="#dafe87"/></svg>Made So Far`,
+      '<img alt="" src="/mark.svg" width="38" height="38">Made So Far',
       "brand",
     ) +
     "<section>" +
@@ -275,7 +296,7 @@ function render() {
       )
       .join("") +
     "</section>" +
-    btn("publish", i("plus") + "Share project", "primary") +
+    btn("publish", i("plus") + "Share a project", "primary") +
     btn("alerts", bellIcon(), "bell", "Notifications") +
     btn(
       "account",
@@ -283,9 +304,30 @@ function render() {
       "account",
       "Profile",
     );
+
+  if (session.membership?.admin && !$("footer .adminLink"))
+    $("footer").insertAdjacentHTML(
+      "beforeend",
+      '<a class="adminLink" href="/admin">Admin dashboard</a><a href="/curate">GitHub discovery</a>',
+    );
   $("nav .selected")?.setAttribute("aria-current", "page");
   active = list.find((p) => p.id === id());
   if (active) document.title = active.title + " · Made So Far";
+  if (["/invite", "/curate"].includes(location.pathname)) {
+    const mode = location.pathname === "/invite" ? "invite" : "admin";
+    document.title =
+      (mode === "invite" ? "Project invitation" : "GitHub discovery") +
+      " · Made So Far";
+    if (mode === "admin" && !session.membership?.admin) {
+      main.innerHTML =
+        "<h2>Administrator access required</h2>" +
+        (session.login ? "" : signIn());
+      return;
+    }
+    main.innerHTML = '<section id="discovery"></section>';
+    showDiscovery($("#discovery"), mode);
+    return;
+  }
   if (location.pathname === "/admin") {
     document.title = "Early access · Made So Far";
     main.innerHTML = "<p>Loading dashboard…</p>";
@@ -316,24 +358,26 @@ function render() {
     return;
   }
   const explore = view === "Explore";
-  const search = `<div class="search">${i("search")}<input type="search" aria-label="Search projects" maxlength="300" placeholder="Describe what you want to build…" value="${e(query)}"><kbd>/</kbd></div>`;
   main.innerHTML =
-    (explore
-      ? `<article class="vision"><canvas aria-hidden="true"></canvas>
- <div class="visionLabel">${i("users-round")} A community for people building with AI</div>
- <h1>Show the world what<br>you’ve made so far.</h1>
- <p>Share a working app, get feedback and find collaborators. <br>Try apps and remix open projects with your AI agent.</p>
- <div class="heroActions">${btn("publish", i("plus") + "Share your app", "primary")}<a href="#creations" class="shareHero">Explore creations ${i("arrow-down")}</a></div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}${btn("agentShare", "Share through my agent", "tourLink agentShortcut")}${session.earlyAccess ? '<div class="freeNote">Free during early access. No credit card required.</div>' : ""}</article>`
-      : `<article><canvas></canvas><h1>${view}</h1>
- <p>${view === "Saved" ? "Your bookmarked projects." : "Manage your showcases and review feedback."}</p>
- ${search}</article>`) +
+    mast(view) +
     `
  <section id="creations" aria-label="Creations">
- ${explore ? '<div class="feeds">' + feeds.map((v, n) => btn("feed" + n, i(["trending-up", "code-xml", "git-fork", "sparkles", "users-round", "clipboard-check", "history", "users"][n]) + v, feed === v ? "current" : "")).join("") + "</div>" : ""}
- <div class="browseTools">${explore ? search : ""}
+ <section class="bar">
+ ${explore ? '<div class="feeds">' + tabs(feed, feeds, btn) + "</div>" : ""}
+ <div class="finder"><div class="search">${i("search")}<input type="search" aria-label="Search projects" maxlength="300" placeholder="Search projects" value="${e(query)}"><kbd>/</kbd></div>
+ <button class="adjust" aria-label="Filters" aria-controls="filters">${i("sliders-horizontal")}</button></div></section>
+ <div class="browseTools" id="filters">
+ ${explore ? `<select aria-label="Project feed" id="projectFeed">${feeds.map((v, n) => `<option value="${n}" ${v === feed ? "selected" : ""}>${v === "Trending" ? "All projects" : v}</option>`).join("")}</select>` : ""}
  ${typeSelect(kind, true)}
  <select aria-label="Category" id="browseCategory">${categories.map((c, n) => `<option value="${c}" ${category === c ? "selected" : ""}>${n ? c : "All categories"}</option>`).join("")}</select>
  <label class="sort">${i("arrow-up-down")}<select aria-label="Sort projects">${["Default", "Newest", "Most feedback"].map((s) => `<option ${s === sort ? "selected" : ""}>${s}</option>`).join("")}</select>${i("chevron-down")}</label></div><div class="grid"></div></section>`;
+  if (view === "My projects" && session.login) {
+    $("#creations").insertAdjacentHTML(
+      "beforebegin",
+      '<section id="claimed"></section>',
+    );
+    showDiscovery($("#claimed"), "mine");
+  }
   $(".search input").oninput = (ev) => {
     query = ev.target.value;
     grid();
@@ -350,7 +394,23 @@ function render() {
     sort = ev.target.value;
     grid();
   };
-  observeBanner();
+  const toggle = $(".adjust"),
+    filters = $("#filters");
+  function expand(show) {
+    filters.hidden = !show;
+    toggle.setAttribute("aria-expanded", String(show));
+  }
+  expand(
+    !!kind ||
+      category !== categories[0] ||
+      sort !== "Default" ||
+      (explore && !mainFeeds.includes(feed)),
+  );
+  toggle.onclick = () => expand(filters.hidden);
+  if (explore) {
+    $(".feeds .current")?.setAttribute("aria-pressed", "true");
+    $("#projectFeed").onchange = (ev) => changeFeed(Number(ev.target.value));
+  }
   grid();
 }
 function observeBanner() {
@@ -359,10 +419,20 @@ function observeBanner() {
   observer.observe($("article"));
   dispose = () => observer.disconnect();
 }
-const cardHTML = (p) => `<div class="card" data-id="${p.id}">
- <div class="preview">${preview(p)}${save(p)}</div>
- <div class="info"><div class="row"><a href="/p/${p.id}" data-a="open">${e(p.title)}</a>${badge(p)}</div>
- ${p.sample ? "" : sourceBadges(p, e)}<p>${e(p.description || p.category)}</p><div class="row by">${byline(p)}${stats(p)}</div></div></div>`;
+const cardHTML = (p) => card(p, { e, i, preview, byline, save });
+function changeFeed(index) {
+  feed = feeds[index];
+  const slug = {
+    Collaborate: "collaborate",
+    "Open source": "open",
+    Remixable: "remix",
+    "Needs feedback": "feedback",
+  }[feed];
+  history.replaceState(null, "", slug ? "/?feed=" + slug : "/");
+  sort = "Default";
+  render();
+  $(".feeds .current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 function grid() {
   const scoreQuery = ranker(query),
     scores = new Map(list.map((p) => [p.id, scoreQuery(p)]));
@@ -388,11 +458,13 @@ function grid() {
                 ? community.following.includes(p.handle)
                 : feed === "Needs testers"
                   ? p.slots > 0
-                  : feed === "Recently improved"
-                    ? !!p.updated
-                    : feed === "Fresh builds"
-                      ? !p.sample
-                      : true)) &&
+                  : feed === "Needs feedback"
+                    ? !!p.question || p.slots > 0
+                    : feed === "Recently improved"
+                      ? !!p.updated
+                      : feed === "Fresh builds"
+                        ? !p.sample
+                        : true)) &&
       scores.get(p.id) > 0,
   );
   const now = Date.now();
@@ -441,21 +513,12 @@ const stats = (p) =>
     "like " + (p.liked ? "on" : ""),
     "Like project",
   ) + btn("feedback", i("message-circle") + p.comments.length, "", "Feedback");
-const badge = (p) =>
-  p.sample
-    ? "<small>Sample</small>"
-    : p.collaboration?.open
-      ? "<small>Help wanted · " + p.collaboration.open + "</small>"
-      : p.collaboration?.involved
-        ? "<small>Collaborating</small>"
-        : p.slots
-          ? `<small>${p.slots} tester${p.slots === 1 ? "" : "s"} needed</small>`
-          : p.visibility === "unlisted"
-            ? "<small>Unlisted</small>"
-            : p.question
-              ? "<small>Feedback wanted</small>"
-              : "";
 function preview(p) {
+  if (
+    p.id === "f29e8560-4c16-4a2d-be28-afdd35bdb227" &&
+    isHome(p.url, location.origin)
+  )
+    return houseCover();
   const art = {
     waves: `<canvas></canvas><strong>${i("audio-lines")} Sonic Bloom</strong><div class="controls">${i("skip-back")}<b>${i("play")}</b>${i("skip-forward")}</div>`,
     habits: `<div class="paper"><strong>Weekly habits</strong><span> This week ⌄</span><div class="week"><div></div>${"MTWTFSS"
@@ -487,7 +550,7 @@ function detail(p) {
   const home = !p.demo && isHome(demoUrl, location.origin);
   const external = p.demoInfo?.mode === "external";
   const canPreview =
-    !external && (home ? window === window.top : demoUrl.startsWith("https:"));
+    !external && (home ? window === window.top : demoUrl?.startsWith("https:"));
   const hasBoard = !!(
     p.collaboration &&
     (p.mine ||
@@ -497,11 +560,11 @@ function detail(p) {
   );
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${btn("copy", i("link") + "Copy link")}${p.mine ? btn("edit", "Edit project") : ""}</div>
- ${p.sample ? "" : `<section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${sourceBadges(p, e)}</section>`}
- <div class="details"><div><div class="preview">${preview(p)}${save(p)}</div>
+ <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
+ <div class="details"><div><div class="soFar"><b>Made so far</b> ${e(p.description || p.category)}</div><div class="preview">${preview(p)}${save(p)}</div>
  <div id="play"></div><div id="live"></div>
- ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${external ? "Open this app in a new tab to test it." : home ? "Live Made So Far · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
- <section class="panel"><div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>${e(p.sample ? p.question || "What do you think of this project?" : "Comments here are visible to everyone with the link.")}</p>
+ ${p.sample ? `<aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${external ? "Open this app in a new tab to test it." : home ? "Live Made So Far · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
+ <section class="panel">${p.sample ? note(p, e, i) : ""}<div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>Comments here are visible to everyone with the link.</p>
  ${p.mine ? '<div id="insights"></div>' : ""}
  <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>
  <textarea name="message" aria-label="Feedback message" maxlength="1200" placeholder="Share your feedback…" required></textarea><input name="name" aria-label="Your name (optional)" maxlength="40" placeholder="Your name (optional)" value="${e(localStorage.name || session.login || "")}"><button class="primary">Post feedback</button></form>
@@ -685,12 +748,12 @@ function editor(p = {}) {
  <form id="editor">${[
    ["url", "App URL", 2048, "https://myapp.com"],
    ["title", "Project name", 70, "My app"],
-   ["description", "Short description", 220, "What does it do?"],
+   ["description", "Made so far", 220, "What can people try today?"],
    [
      "question",
      "Test task or feedback question (optional)",
      200,
-     "e.g. Create an invoice and export it as a PDF",
+     "What would you like someone to try or explain?",
    ],
  ]
    .map(
@@ -911,6 +974,10 @@ function editor(p = {}) {
       refreshCover();
       status.textContent = "";
     };
+    if (p.curationId) {
+      f.querySelector('[name="repository"]').readOnly = true;
+      f.querySelector(".clearRepo").hidden = true;
+    }
     shareFlow({
       f,
       p,
@@ -964,6 +1031,7 @@ document.onsubmit = async (ev) => {
           ...d,
           ...extraValues(f, f.creation, d),
           source: f.getSource(),
+          curationId: f.creation.curationId,
           opportunity: f.job?.(),
           testers: Number(d.testers || 0),
           cover,
@@ -1033,6 +1101,7 @@ document.onsubmit = async (ev) => {
   }
 };
 document.onclick = async (ev) => {
+  if (ev.target.closest(".parentLink")) return;
   const card = ev.target.closest(".card"),
     a = ev.target.closest("[data-a]")?.dataset.a || (card ? "open" : ""),
     p = card ? list.find((x) => x.id === card.dataset.id) : active;
@@ -1078,28 +1147,7 @@ document.onclick = async (ev) => {
       }
       return;
     }
-    if (a.startsWith("feed")) {
-      feed = feeds[Number(a.slice(4))];
-      history.replaceState(
-        null,
-        "",
-        feed === "Collaborate"
-          ? "/?feed=collaborate"
-          : feed === "Open source"
-            ? "/?feed=open"
-            : feed === "Remixable"
-              ? "/?feed=remix"
-              : "/",
-      );
-      sort = "Default";
-      await load();
-      render();
-      $(".feeds .current")?.scrollIntoView({
-        block: "nearest",
-        inline: "nearest",
-      });
-      return;
-    }
+    if (/^feed[0-9]+$/.test(a)) return changeFeed(Number(a.slice(4)));
     if (["Explore", "Exchange", "Saved", "My projects"].includes(a)) {
       view = a;
       feed = "Trending";

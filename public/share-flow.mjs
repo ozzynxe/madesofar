@@ -1,3 +1,4 @@
+import { note as questionNote } from "./board.mjs";
 import { ideaTools, draftTools } from "./creator-tools.mjs";
 const goals = [
   [
@@ -126,7 +127,7 @@ export function shareFlow({
   };
   const start =
     page(`<aside>Use a public link to your working app. Your app stays on its current host. You decide who can see it and whether to invite remixes.</aside>
-    <button class="flowNext" type="button">Continue ${i("arrow-right")}</button>
+    <button class="flowNext" type="button">Choose what you need ${i("arrow-right")}</button>
     <details class="agentHelp"><summary>Share through my agent</summary>
     <aside>Paste these instructions into your coding agent. You’ll get a draft to review here.</aside>
     <textarea readonly aria-label="Sharing instructions"></textarea>
@@ -250,7 +251,8 @@ export function shareFlow({
   const task = label("question");
   const demoPanel = el.mode.closest("details");
   options.before(demoPanel);
-  demoPanel.open = true;
+  demoPanel.open =
+    el.mode.value !== "live" || !!el.demoUrl.value || !!el.instructions.value;
   const ideas = ideaTools({ f, post, selected, session });
   const job = document.createElement("fieldset");
   job.className = "flowJob";
@@ -363,8 +365,8 @@ export function shareFlow({
     task.hidden = !needsTask && !el.question.value;
     el.question.required = selected("testers");
     task.firstChild.textContent = selected("testers")
-      ? "What should testers try?"
-      : "Feedback question (optional)";
+      ? "Up next · What should testers try?"
+      : "Up next · Ask for feedback (optional)";
     if (testers) {
       testers.hidden = testerNote.hidden = !selected("testers");
       if (testers.hidden) el.testers.value = "0";
@@ -504,6 +506,13 @@ export function shareFlow({
       return showError(
         "Choose Public to invite remixes, or uncheck the invitation.",
       );
+    if (p.curationId && !el.confirmed) {
+      options.open = source.open = true;
+      await source.querySelector(".checkRepo").onclick();
+      return showError(
+        "Check the GitHub source and confirm it before continuing.",
+      );
+    }
     if (!f.reportValidity()) return;
     if (!el.title.value.trim()) return showError("Enter a project name.");
     if (f.dataset.stale)
@@ -524,7 +533,6 @@ export function shareFlow({
         session.login ? "@" + session.login : el.name.value || "Guest",
       ],
       ["Category", el.category.value + " · " + el.kind.value],
-      [selected("testers") ? "Test task" : "Feedback", el.question.value],
       [
         "Testers",
         el.testers?.value > 0 ? el.testers.selectedOptions[0].textContent : "",
@@ -586,7 +594,7 @@ export function shareFlow({
       ],
       ["HTML demo", el.demoFile.files[0]?.name],
     ];
-    review.innerHTML = `<article class="shareCard">${getCover() ? '<img alt="Project cover" src="' + e(getCover()) + '">' : ""}<h3>${e(el.title.value)}</h3><small>${e(el.url.value)}</small><p>${e(el.description.value)}</p></article>
+    review.innerHTML = `<article class="shareCard">${getCover() ? '<img alt="Project cover" src="' + e(getCover()) + '">' : ""}<h3>${e(el.title.value)}</h3><small>${e(el.url.value)}</small><p>${e(el.description.value)}</p>${questionNote({ question: el.question.value }, e, i)}</article>
       <dl>${rows
         .filter(([, v]) => v)
         .map(([k, v]) => `<dt>${k}</dt><dd>${e(v)}</dd>`)

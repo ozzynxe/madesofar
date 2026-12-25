@@ -21,7 +21,7 @@ export function sourceEditor({ f, p, e, post, signed }) {
     check = host.querySelector(".checkRepo"),
     clear = host.querySelector(".clearRepo");
   function draw() {
-    clear.hidden = !input.value;
+    clear.hidden = !!p.curationId || !input.value;
     check.disabled = !input.value || !signed;
     check.textContent = checked ? "Check for updates" : "Check repository";
     status.innerHTML = checked
@@ -56,7 +56,7 @@ export function sourceEditor({ f, p, e, post, signed }) {
       draw();
       status.textContent = err.message;
     } finally {
-      input.readOnly = false;
+      input.readOnly = !!p.curationId;
       clear.disabled = false;
       check.disabled = false;
     }

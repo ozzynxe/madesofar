@@ -11,20 +11,19 @@ body {
   padding: 28px 14px;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(ellipse at top, #e8e1ff, transparent 70%), #faf9ff;
+  background: #f9f8f1;
   font:
     16px/1.5 DM,
     sans-serif;
-  color: #211931;
+  color: #191a17;
 }
 main {
   width: min(100%, 418px);
   padding: clamp(20px, 5vw, 36px);
   background: white;
-  border: 1px solid #e6def6;
-  border-radius: 22px;
-  box-shadow: 0 12px 48px #50269710;
+  border: 1.5px solid #191a17;
+  border-radius: 11px;
+  box-shadow: 0 2px 0 #191a17;
 }
 main.privacy {
   width: min(100%, 700px);
@@ -35,7 +34,7 @@ main.privacy {
   gap: 9px;
   font-size: 21px;
   letter-spacing: -0.9px;
-  color: #211931;
+  color: #191a17;
   font-weight: 850;
 }
 h1 {
@@ -52,7 +51,7 @@ p {
   margin: 6px 0 22px;
 }
 a {
-  color: #613ad2;
+  color: #2046ea;
   text-decoration: none;
   font-weight: 650;
 }
@@ -85,7 +84,7 @@ input {
   margin: 6px 0 12px;
 }
 button {
-  background: #6b43e5;
+  background: #2046ea;
   border: 0;
 }
 button:disabled {

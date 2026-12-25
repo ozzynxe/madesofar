@@ -102,7 +102,7 @@ function content(data) {
   <small>Includes guest usage. Estimates use configured rates at request time. Excludes hosting, taxes, discounts and any unmetered requests. ${n("unpriced") ? count(n("unpriced")) + " AI responses lacked rates or usage data." : ""}</small></section>`;
 }
 export function dashboard(main) {
-  main.innerHTML = `<section class="insights"><div class="topline"><div><small>ADMINISTRATION</small><h1>Early access</h1></div><div class="topline"><select aria-label="Reporting period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select> <button type="button">Refresh</button></div></div><div class="insights" id="results"></div></section>`;
+  main.innerHTML = `<section class="insights"><div class="topline"><div><small>ADMINISTRATION</small> · <a href="/curate">GitHub discovery →</a><h1>Early access</h1></div><div class="topline"><select aria-label="Reporting period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select> <button type="button">Refresh</button></div></div><div class="insights" id="results"></div></section>`;
   const target = main.querySelector("#results"),
     period = main.querySelector("select"),
     refresh = main.querySelector("button");

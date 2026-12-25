@@ -15,7 +15,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     "Try the main feature. What was easy, and where did you get stuck?";
   const root = document.querySelector("#testing");
   root.innerHTML = `<section class="testIntro">
- <div class="testLabel">${i("clipboard-check")} Test this app</div>
+ <div class="testLabel">${i("pencil")} Up next</div>
  <strong>${e(task)}</strong>
  ${eligible ? "<small>Earn 1 credit if the creator marks your report helpful</small>" : project.slots && !signed ? '<a href="/signin">Sign in to earn a credit</a>' : ""}
  <button class="primary startTest">${i("play")} Start test</button>
