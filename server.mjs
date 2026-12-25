@@ -4,8 +4,15 @@ import { sources } from "./source.mjs";
 import { collaboration } from "./collaboration.mjs";
 import { agents } from "./agents.mjs";
 import { community } from "./community.mjs";
-import { capture, landingPage, frameAllowed } from "./capture.mjs";
-import { authorize, identify, github, ai, summarize } from "./services.mjs";
+import { capture, landingPage, diagnose, frameAllowed } from "./capture.mjs";
+import {
+  authorize,
+  identify,
+  github,
+  ai,
+  summarize,
+  analyzeProject,
+} from "./services.mjs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
@@ -24,6 +31,7 @@ function limited(key, max, interval = 60000) {
   return ++slot.count > max;
 }
 const previewCache = new Map();
+const captures = new Map();
 const db = new DatabaseSync(process.env.DB || "vibe.sqlite");
 if (origin) db.exec("PRAGMA max_page_count=65536");
 db.exec(`CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner TEXT, login TEXT, expires INTEGER);
@@ -558,9 +566,85 @@ export const server = createServer(async (req, res) => {
       rotate();
       return send({ ok: true });
     }
+    if (action === "diagnose") {
+      const url = field("url", 2048, true);
+      if (isHome(url, base))
+        return send({
+          allowed: true,
+          policy: "allowed",
+          host: new URL(base).hostname,
+        });
+      if (origin && limited("diag:" + client, 15))
+        return send({ error: "Please retry in a minute." }, 429);
+      try {
+        return send(await diagnose(url, base, body.discover === true));
+      } catch {
+        return send(
+          {
+            error:
+              "Could not check the page. Verify the HTTPS address or use an external link.",
+          },
+          422,
+        );
+      }
+    }
+    if (action === "ideas") {
+      const id = field("captureId", 60, true);
+      const entry = captures.get(id);
+      if (!entry || entry.owner !== owner || entry.expires < Date.now())
+        return send(
+          { error: "Generate a fresh preview to analyze this page." },
+          409,
+        );
+      if (!ai)
+        return send(
+          { error: "AI is unavailable. You can edit the starter suggestions." },
+          503,
+        );
+      if (
+        origin &&
+        (limited("ideas:" + client, 5, 3600000) ||
+          limited("ideas-all", 40, 86400000))
+      )
+        return send(
+          {
+            error:
+              "AI limit reached. You can still edit the starter suggestions.",
+          },
+          429,
+        );
+      captures.delete(id);
+      try {
+        return send(await analyzeProject(entry.evidence));
+      } catch {
+        return send(
+          {
+            error:
+              "AI suggestions unavailable. Edit the starter suggestions or regenerate the preview to retry.",
+          },
+          502,
+        );
+      }
+    }
     if (action === "capture") {
       try {
-        return send(await capture(field("url", 2048, true)));
+        const { evidence, ...info } = await capture(field("url", 2048, true));
+        if (ai) {
+          const now = Date.now();
+          for (const [k, v] of captures)
+            if (v.expires <= now) captures.delete(k);
+          if (captures.size >= 100)
+            captures.delete(captures.keys().next().value);
+          info.captureId = randomUUID();
+          captures.set(info.captureId, {
+            owner,
+            expires: now + 900000,
+            evidence: [info.title, info.description, evidence]
+              .join(" ")
+              .slice(0, 3300),
+          });
+        }
+        return send(info);
       } catch {
         return send(
           {
@@ -662,6 +746,8 @@ export const server = createServer(async (req, res) => {
     if (!row) return send({}, 404);
     if (action === "preview") {
       const project = JSON.parse(row.data);
+      if (project.demoInfo?.mode === "external")
+        return send({ mode: "external" });
       project.url = project.demoInfo?.url || project.url;
       if (!project.url || project.demo) return send({}, 400);
       if (isHome(project.url, base)) return send({ mode: "live" });

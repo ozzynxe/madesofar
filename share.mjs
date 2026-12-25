@@ -16,6 +16,9 @@ const { values, positionals } = parseArgs({
         "revision",
         "changes",
         "goals",
+        "mode",
+        "demoUrl",
+        "instructions",
         "jobTitle",
         "role",
         "objective",
@@ -34,7 +37,7 @@ const { values, positionals } = parseArgs({
 });
 if (values.help || !positionals.length) {
   console.log(
-    "Usage: viberepo-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--goals feedback,testers,collaborate,remix,showcase] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
+    "Usage: viberepo-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--goals feedback,testers,collaborate,remix,showcase] [--mode live|demo|external] [--demoUrl https://example.com/demo/viberepo] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
   );
   process.exit(values.help ? 0 : 1);
 }
@@ -49,6 +52,8 @@ for (const [k, max] of Object.entries({
   description: 220,
   question: 200,
   url: 2048,
+  demoUrl: 2048,
+  instructions: 500,
   jobTitle: 90,
   role: 50,
   objective: 1000,
@@ -85,6 +90,20 @@ if (
     )
 )
   throw Error("Invalid sharing goal");
+if (fields.demoUrl && !fields.mode) fields.mode = "demo";
+if (fields.mode && !["demo", "live", "external"].includes(fields.mode))
+  throw Error("Invalid testing mode");
+if (fields.mode === "demo" || fields.demoUrl) {
+  const d = new URL(fields.demoUrl);
+  if (
+    fields.mode !== "demo" ||
+    d.protocol !== "https:" ||
+    d.username ||
+    d.password ||
+    d.port
+  )
+    throw Error("Use demo mode with a public HTTPS URL.");
+}
 if (fields.kind || fields.repository) {
   const { kinds, normalizeRepo } = await import("./source.mjs");
   if (fields.kind && !kinds.includes(fields.kind))

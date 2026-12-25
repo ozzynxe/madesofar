@@ -153,9 +153,9 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     form.className = "testForm";
     form.innerHTML = `<div class="reportHead"><b>${e(title)}</b><span class="clock"></span><button type="button" aria-label="Discard test" class="discard">${i("x")}</button></div>
  <div class="task">${e(draft.task)}</div>
- <div class="testActions">${demo || inlinePreview ? `<button type="button" class="soft launch">${demo ? "Show demo" : "Show preview"}</button>` : `<a class="soft" href="${e(url)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>`}
+ <div class="testActions">${demo || inlinePreview ? `<button type="button" class="soft launch">${demo ? "Show demo" : "Show preview"}</button>` : ""}${!demo ? `<a class="soft" href="${e(url)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>` : ""}
  ${window.documentPictureInPicture ? '<button type="button" class="soft float">Float panel</button>' : ""}</div>
- <div class="hint guide">${inlinePreview ? "Try VibeRepo in the live preview and add notes here." : demo ? "Test the demo on this page." : "Open the live app in another tab and return here to add notes."} Use sample data only.</div>
+ <div class="hint guide">${inlinePreview ? "Use the preview or open the app in a new tab and add notes here." : demo ? "Test the demo on this page." : "Open the live app in another tab and return here to add notes."} Use sample data only.</div>
  <div class="entries"></div>
  <label>What did you notice?<select name="kind">${["Observation", "Issue", "Suggestion", "Worked well"].map((v) => "<option>" + v + "</option>").join("")}</select></label>
  <textarea name="text" maxlength="1000" placeholder="Describe the step and what happened…" aria-label="Test note"></textarea>
@@ -179,8 +179,15 @@ export function testing(project, { post, e, i, openDemo, signed }) {
       };
     }
     if (demo || inlinePreview) {
-      openDemo();
-      find(".launch").onclick = openDemo;
+      const launch = find(".launch");
+      launch.onclick = async () => {
+        if (!(await openDemo()) && launch.isConnected) {
+          launch.hidden = true;
+          find(".guide").textContent =
+            "Open the app in a new tab and return here to add notes. Use sample data only.";
+        }
+      };
+      launch.onclick();
     }
     const tick = () => (find(".clock").textContent = time(seconds()));
     tick();

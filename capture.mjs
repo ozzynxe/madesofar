@@ -65,6 +65,7 @@ async function asset(url, signal) {
             "access-control-allow-origin",
             "content-security-policy",
             "x-frame-options",
+            "viberepo-demo",
           ])
             if (res.headers[k]) headers[k] = res.headers[k];
           resolve({
@@ -146,6 +147,7 @@ export async function capture(url, landing) {
       return {
         title: String(result.title).slice(0, 70),
         description: String(result.description).slice(0, 220),
+        evidence: String(result.evidence || "").slice(0, 3000),
         repository: suggestedRepository(result.repository),
         cover: result.cover,
       };
@@ -215,6 +217,7 @@ export async function capture(url, landing) {
           'meta[name="' + k + '"],meta[property="' + k + '"]',
         )?.content;
       return {
+        evidence: document.body.innerText.slice(0, 3000),
         repository: Array.from(document.links, (a) => a.href).find((href) =>
           /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(href),
         ),
@@ -240,6 +243,7 @@ export async function capture(url, landing) {
       timeout: 3500,
     });
     return {
+      evidence: clean(info.evidence, 3000),
       repository: suggestedRepository(info.repository),
       title: clean(info.title, 70),
       description: clean(info.description, 220),
@@ -259,4 +263,34 @@ export function suggestedRepository(value) {
     /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(value)
     ? value.replace(/\/$/, "")
     : "";
+}
+
+export async function diagnose(
+  url,
+  base,
+  discover = false,
+  load = landingPage,
+) {
+  const page = await load(url);
+  const headers = page.file.headers;
+  const allowed = frameAllowed(headers, base);
+  const policy = allowed
+    ? "allowed"
+    : /frame-ancestors/i.test(headers["content-security-policy"] || "")
+      ? "frame-ancestors"
+      : "X-Frame-Options";
+  const result = { allowed, policy, host: new URL(page.url).hostname };
+  // Explicit marker prevents SPA fallback pages being mistaken for demos.
+  if (discover)
+    try {
+      const candidate = new URL("/demo/viberepo", page.url).href;
+      const demo = candidate === page.url ? page : await load(candidate);
+      if (
+        demo.url === candidate &&
+        demo.file.headers["viberepo-demo"] === "1" &&
+        frameAllowed(demo.file.headers, base)
+      )
+        result.demo = candidate;
+    } catch {}
+  return result;
 }

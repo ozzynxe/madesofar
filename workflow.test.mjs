@@ -995,3 +995,143 @@ test("source hints accept only direct public GitHub repository links", () => {
   ])
     assert.equal(suggestedRepository(v), "");
 });
+
+import { diagnose } from "./capture.mjs";
+import { embeddingInstructions, resumeData } from "./public/creator-tools.mjs";
+test("discover only marked demos which permit this origin, after redirects", async () => {
+  const base = "https://show.example.org",
+    root = "https://app.example.org",
+    candidate = root + "/demo/viberepo";
+  const load = async (url) =>
+    url === candidate
+      ? {
+          url,
+          file: {
+            headers: {
+              "viberepo-demo": "1",
+              "content-security-policy": "frame-ancestors " + base,
+            },
+          },
+        }
+      : { url: root + "/", file: { headers: { "x-frame-options": "DENY" } } };
+  const blocked = await diagnose("https://www.example.org", base, true, load);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.policy, "X-Frame-Options");
+  assert.equal(blocked.demo, candidate);
+  assert.ok((await diagnose(candidate, base, false, load)).allowed);
+  assert.equal(
+    (await diagnose(root, "https://other.example.org", true, load)).demo,
+    undefined,
+  );
+  assert.equal(
+    (
+      await diagnose(root, base, true, async (url) => ({
+        url,
+        file: { headers: {} },
+      }))
+    ).demo,
+    undefined,
+  );
+  assert.equal(
+    (
+      await diagnose(root, base, true, async (url) => ({
+        url: root + "/elsewhere",
+        file: { headers: { "viberepo-demo": "1" } },
+      }))
+    ).demo,
+    undefined,
+  );
+});
+test("testing modes validate the dedicated URL and preserve the choice on edit", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("create table projects(id text,data text)");
+  const creator = creations({ db });
+  const app = {};
+  creator.apply(
+    app,
+    { demoInfo: { mode: "demo", url: "https://example.org/demo/viberepo" } },
+    null,
+    null,
+  );
+  assert.equal(app.demoInfo.mode, "demo");
+  const next = {};
+  creator.apply(next, {}, app, null);
+  assert.deepEqual(next.demoInfo, app.demoInfo);
+  for (const demoInfo of [
+    { mode: "demo" },
+    { mode: "other" },
+    { mode: "live", url: "https://example.org/" },
+    { mode: "demo", url: "https://user:pass@example.org/" },
+  ])
+    assert.throws(() => creator.apply({}, { demoInfo }, null, null));
+  db.close();
+});
+test("agent setup omits query values and keeps framing limited to the exact origin", () => {
+  const prompt = embeddingInstructions(
+    "https://show.example.org",
+    "https://app.example.org/a?private=foo#key",
+    "demo",
+  );
+  assert.match(prompt, /app.example.org\/demo\/viberepo/);
+  assert.match(
+    prompt,
+    /frame-ancestors directive to https:\/\/show.example.org/,
+  );
+  assert.doesNotMatch(prompt, /private=foo|#key/);
+});
+test("local resume keeps attribution but never auto-publishes, spends or confirms", () => {
+  const p = resumeData({
+    key: "local",
+    from: "original",
+    revision: "abc",
+    goals: "collaborate",
+    fields: {
+      title: "Title",
+      url: "https://example.org/",
+      visibility: "public",
+      testers: 3,
+      confirmed: true,
+    },
+  });
+  assert.equal(p.visibility, "unlisted");
+  assert.equal(p.from, "original");
+  assert.equal(p.title, "Title");
+  assert.equal(p.testers, undefined);
+  assert.equal(p.confirmed, undefined);
+});
+test("AI project suggestions use a bounded schema and fail cleanly on malformed responses", async (t) => {
+  const { analyzeProject } = await import("./services.mjs");
+  const brief = {
+    title: "Clarify setup",
+    role: "Designer",
+    objective: "Prototype",
+    criteria: "Try on mobile",
+  };
+  let data = {
+    overview: "For builders",
+    category: "Productivity",
+    questions: [
+      { quote: "public", question: "What looks confusing?" },
+      { quote: "invented", question: "How do I upload a contract?" },
+      { quote: "public", question: "Enter a password." },
+    ],
+    briefs: [brief, brief, brief],
+  };
+  t.mock.method(global, "fetch", async (url, opts) => {
+    const payload = JSON.parse(opts.body);
+    assert.equal(payload.store, false);
+    assert.equal(payload.text.format.strict, true);
+    assert.equal(payload.input, JSON.stringify({ publicPage: "public" }));
+    return Response.json({
+      output: [
+        { content: [{ type: "output_text", text: JSON.stringify(data) }] },
+      ],
+    });
+  });
+  const ideas = await analyzeProject("public");
+  assert.equal(ideas.briefs[0].jobTitle, brief.title);
+  assert.equal(ideas.questions[0], "Find “public”. What looks confusing?");
+  assert.doesNotMatch(ideas.questions.join(" "), /invented|upload|password/);
+  data = {};
+  await assert.rejects(analyzeProject("public"));
+});

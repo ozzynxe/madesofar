@@ -1,3 +1,4 @@
+import { previewTools, readDraft, resumeData } from "./creator-tools.mjs";
 import { shareFlow } from "./share-flow.mjs";
 import { fillMetadata, homePreview, isHome } from "./preview.mjs";
 import { extras, extraValues, creationSections } from "./creation.js";
@@ -469,9 +470,9 @@ function paint() {
 function detail(p) {
   const demoUrl = p.demoInfo?.url || p.url;
   const home = !p.demo && isHome(demoUrl, location.origin);
-  const canPreview = home
-    ? window === window.top
-    : demoUrl.startsWith("https:");
+  const external = p.demoInfo?.mode === "external";
+  const canPreview =
+    !external && (home ? window === window.top : demoUrl.startsWith("https:"));
   const hasBoard = !!(
     p.collaboration &&
     (p.mine ||
@@ -484,7 +485,7 @@ function detail(p) {
  ${p.sample ? "" : `<section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${sourceBadges(p, e)}</section>`}
  <div class="details"><div><div class="preview">${preview(p)}${save(p)}</div>
  <div id="play"></div><div id="live"></div>
- ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${home ? "Live VibeRepo · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
+ ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${external ? "Open this app in a new tab to test it." : home ? "Live VibeRepo · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
  <section class="panel"><div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>${e(p.sample ? p.question || "What do you think of this project?" : "Comments here are visible to everyone with the link.")}</p>
  ${p.mine ? '<div id="insights"></div>' : ""}
  <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>
@@ -542,15 +543,26 @@ function detail(p) {
         btn("Exchange", i("repeat-2") + "Request testers", "soft"),
       );
     const cleanup = dispose;
+    const previewReady =
+      !p.demo && !home && canPreview
+        ? preparePreview(p)
+        : Promise.resolve(home && canPreview);
     const stop = testing(
-      { ...p, url: demoUrl, inlinePreview: home && canPreview },
+      {
+        ...p,
+        url: demoUrl,
+        inlinePreview: canPreview && (home || p.demoInfo?.mode === "demo"),
+      },
       {
         signed: !!community.me,
         post,
         e,
         i,
-        openDemo: () => {
+        openDemo: async () => {
+          if (!(p.demo || (await previewReady)) || active?.id !== p.id)
+            return false;
           if (!$("#live iframe")) livePreview(p);
+          return true;
         },
       },
     );
@@ -559,7 +571,6 @@ function detail(p) {
       cleanup();
     };
   }
-  if (!p.sample && !p.demo && !home && canPreview) preparePreview(p);
 }
 function insights(p) {
   const box = $("#insights");
@@ -600,8 +611,9 @@ async function preparePreview(p) {
     health.textContent = "Could not confirm page availability";
   if (result.mode === "live") {
     button.disabled = false;
-    button.innerHTML = i("play") + "Live preview";
-    return;
+    button.innerHTML =
+      i("play") + (p.demoInfo?.mode === "demo" ? "Try demo" : "Live preview");
+    return true;
   }
   button.remove();
   link.className = "primary";
@@ -630,7 +642,8 @@ function livePreview(p) {
     shown = !!box.firstChild;
   $(".details .preview").hidden = !shown;
   $("[data-a=preview]").innerHTML = shown
-    ? i("play") + (p.demo ? "Try demo" : "Live preview")
+    ? i("play") +
+      (p.demo || p.demoInfo?.mode === "demo" ? "Try demo" : "Live preview")
     : i("x") + "Close preview";
   box.innerHTML = shown
     ? ""
@@ -865,8 +878,9 @@ function editor(p = {}) {
         img.width * s,
         img.height * s,
       );
-      if (f.isConnected) {
+      if (f.isConnected && modal.open) {
         cover = c.toDataURL("image/jpeg", 0.86);
+        f.saveDraft?.();
         refreshCover();
       }
     } catch {
@@ -875,6 +889,7 @@ function editor(p = {}) {
       lock(false);
     }
   };
+  const embedding = previewTools(f, post);
   if (!p.id) {
     f.clearCapture = () => {
       cover = "";
@@ -891,8 +906,15 @@ function editor(p = {}) {
       i,
       capture,
       getCover: () => cover,
+      post,
+      embedding,
+      editor,
     });
   }
+  modal.onclose = () => {
+    embedding.close();
+    f.stopDraft?.();
+  };
   modal.showModal();
 }
 document.onsubmit = async (ev) => {
@@ -936,6 +958,7 @@ document.onsubmit = async (ev) => {
       } finally {
         if (!r) submit.disabled = false;
       }
+      f.clearDraft?.();
       history.pushState(null, "", "/p/" + r.id);
       try {
         await load();
@@ -1218,7 +1241,12 @@ if (location.pathname === "/" && returnPath) {
   if (returnPath === "/agents" || returnPath.startsWith("/share#share?"))
     location.replace(returnPath);
 }
-if (location.hash.startsWith("#share?")) {
+const restored =
+  location.pathname === "/" &&
+  returnPath?.startsWith("draft:") &&
+  readDraft(returnPath.slice(6));
+if (restored) editor(resumeData(restored));
+else if (location.hash.startsWith("#share?")) {
   const params = new URLSearchParams(location.hash.slice(7));
   history.replaceState(null, "", "/");
   const draft = { visibility: "unlisted", draft: true };
@@ -1248,6 +1276,13 @@ if (location.hash.startsWith("#share?")) {
     "dev_test",
   ])
     draft[key] = params.get(key) || "";
+  const mode = params.get("mode");
+  if (["demo", "external", "live"].includes(mode))
+    draft.demoInfo = {
+      mode,
+      url: mode === "demo" ? params.get("demoUrl") || "" : "",
+      instructions: params.get("instructions") || "",
+    };
   editor(draft);
 } else if (location.pathname === "/share") {
   history.replaceState(null, "", "/");

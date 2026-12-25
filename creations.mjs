@@ -102,7 +102,15 @@ export function creations({ db, sql, run, social, landingPage }) {
       if (u.protocol !== "https:" || u.username || u.password || u.port)
         fail("Provide a public HTTPS demo URL without credentials.");
     }
+    const mode = info?.mode ?? (url ? "demo" : "live");
+    if (
+      !["live", "demo", "external"].includes(mode) ||
+      (mode === "demo" && !url) ||
+      (mode === "live" && url)
+    )
+      fail("Choose a testing mode and a matching demo URL.");
     p.demoInfo = {
+      mode,
       url: url ? new URL(url).href : "",
       access,
       instructions: text(info?.instructions, 500),

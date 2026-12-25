@@ -32,7 +32,19 @@ export function extras(p, list, e) {
       : ""
   }
  <details class="sectionForm" ${d.url || d.instructions ? "open" : ""}><summary>Demo &amp; visitor access</summary>
- <label>Dedicated demo URL (optional)<input type="url" name="demoUrl" value="${e(d.url)}" maxlength="2048" placeholder="Defaults to your app URL"></label>
+ <label>Testing mode<select name="mode">
+ ${[
+   ["live", "Live app"],
+   ["demo", "Interactive demo"],
+   ["external", "External app"],
+ ]
+   .map(
+     ([key, title]) =>
+       `<option value="${key}" ${key === (d.mode || (d.url ? "demo" : "live")) ? "selected" : ""}>${title}</option>`,
+   )
+   .join("")}</select></label>
+ <label>Dedicated demo URL<input type="url" name="demoUrl" value="${e(d.url)}" maxlength="2048" placeholder="Defaults to your app URL"></label>
+ <div class="embedTools"></div>
  <label>Access<select name="access">${[
    ["unknown", "Not specified"],
    ["guest", "No signup required"],
@@ -54,7 +66,8 @@ export function extraValues(f, p, d) {
   return {
     development: Object.fromEntries(fields.map(([k]) => [k, d["dev_" + k]])),
     demoInfo: {
-      url: d.demoUrl,
+      mode: d.mode,
+      url: d.mode === "demo" ? d.demoUrl : "",
       instructions: d.instructions,
       access: d.access,
       sampleData: !!d.hasExamples,

@@ -1,3 +1,4 @@
+import { ideaTools, draftTools } from "./creator-tools.mjs";
 const goals = [
   [
     "feedback",
@@ -98,6 +99,9 @@ export function shareFlow({
   i,
   capture,
   getCover,
+  post,
+  embedding,
+  editor,
 }) {
   const el = f.elements,
     modal = f.closest("dialog");
@@ -128,6 +132,10 @@ export function shareFlow({
     <textarea readonly aria-label="Sharing instructions"></textarea>
     <button type="button" class="soft">Copy instructions</button></details>`);
   start.prepend(linkLabel);
+  const localNotice = document.createElement("aside");
+  localNotice.textContent =
+    "Drafts are saved in this browser. Use public information only. Anyone using this profile can reopen a draft.";
+  start.append(localNotice);
   if (p.from) {
     const credit = document.createElement("aside");
     credit.textContent =
@@ -186,17 +194,17 @@ export function shareFlow({
   const goalNote = intent.querySelector(".goalNote");
   function explain() {
     goalNote.textContent = publicOnly()
-      ? "These goals require a public listing and GitHub sign-in. Visibility stays unlisted until you change it."
+      ? "Draft now. To publish these goals, sign in with GitHub and choose Public. Nothing is posted until you confirm."
       : "Anyone with the link can give feedback. No account or credits required.";
     if (selected("testers") && session.login)
       goalNote.textContent += " You have " + credits + " credits.";
     if (p.from)
       goalNote.textContent +=
         " Publishing a remix requires GitHub sign-in for credit.";
-    if (login) login.hidden = !memberOnly();
+    if (login) login.hidden = true;
     if (memberOnly() && !session.login && !login)
       goalNote.textContent =
-        "GitHub sign-in is unavailable on this server. Use the hosted site for these goals.";
+        "Draft here without signing in. Publishing these goals requires GitHub sign-in on the hosted site.";
     showError("");
   }
   intent.onchange = explain;
@@ -240,6 +248,10 @@ export function shareFlow({
     input.replaceWith(area);
   }
   const task = label("question");
+  const demoPanel = el.mode.closest("details");
+  options.before(demoPanel);
+  demoPanel.open = true;
+  const ideas = ideaTools({ f, post, selected, session });
   const job = document.createElement("fieldset");
   job.className = "flowJob";
   job.innerHTML = `<legend>Public collaboration brief</legend>
@@ -333,8 +345,9 @@ export function shareFlow({
   el.description.addEventListener("change", suggest);
   let wasRemix = false;
   function configure() {
+    ideas.refresh();
     summary.textContent =
-      (p.draft ? "Agent draft · " : "") +
+      (p.resumed ? "Saved draft · " : p.draft ? "Agent draft · " : "") +
       el.url.value +
       " · " +
       goals
@@ -370,6 +383,7 @@ export function shareFlow({
     wasRemix = selected("remix");
     if (login) {
       hint.before(login);
+      login.textContent = "Sign in with GitHub to publish under your profile →";
       login.hidden = false;
     }
     if (selected("remix") || selected("collaborate")) {
@@ -400,6 +414,19 @@ export function shareFlow({
       explain();
     }
     if (n === 2) configure();
+    else embedding.close();
+    if (n === 3 && !session.login && (memberOnly() || el.repository.value)) {
+      submit.hidden = true;
+      const note = document.createElement("aside");
+      note.textContent =
+        "Your draft is ready. Sign in to confirm your public listing and any tester or source options. Nothing has been published.";
+      review.append(note);
+      if (login) {
+        login.hidden = false;
+        login.textContent = "Sign in with GitHub to continue →";
+        review.append(login);
+      }
+    }
     modal.scrollTop = 0;
     modal.querySelector("#modalHeading").tabIndex = -1;
     modal.querySelector("#modalHeading").focus();
@@ -425,24 +452,26 @@ export function shareFlow({
   }
   function ready() {
     if (!selectedKeys().length) return "Choose at least one goal.";
-    if (p.from && !session.login)
-      return "Sign in with GitHub to publish a remix with the original credit.";
-    if (memberOnly() && !session.login)
-      return "Sign in with GitHub to continue, or remove the account-only options.";
-    if (selected("testers") && !credits)
+    if (session.login && step === 2 && selected("testers") && !credits)
       return "You need a credit to request a test. Choose Get feedback for free, or earn a credit in Exchange.";
     return "";
   }
   async function advance(auto = false) {
     if (step === 0) {
       if (!validLink()) return;
-      if (lastURL && el.url.value !== lastURL) f.clearCapture();
+      if (lastURL && el.url.value !== lastURL) {
+        f.clearCapture();
+        ideas.reset();
+        embedding.reset();
+      }
       lastURL = el.url.value;
+      f.saveDraft();
       return go(1);
     }
     if (step === 1) {
       if (ready()) return showError(ready());
       go(2);
+      f.saveDraft();
       if (auto && !getCover()) await capture.onclick();
       else if (auto) await f.captured({});
       return;
@@ -452,21 +481,15 @@ export function shareFlow({
       return showError("Please wait for your cover to finish.");
     showError("");
     if (ready()) return showError(ready());
-    if (publicOnly() && el.visibility.value !== "public")
+    if (session.login && publicOnly() && el.visibility.value !== "public")
       return showError(
         "Set visibility to Public or go back to change your goals.",
       );
-    if (selected("testers") && !Number(el.testers?.value))
+    if (session.login && selected("testers") && !Number(el.testers?.value))
       return showError(
         "Choose how many testers to request, or remove Find testers.",
       );
-    if (el.repository.value && !session.login) {
-      options.open = source.open = true;
-      return showError(
-        "Sign in to link source or choose Remove link to continue as a guest.",
-      );
-    }
-    if (selected("remix") && !el.remixable?.checked)
+    if (session.login && selected("remix") && !el.remixable?.checked)
       return showError(
         "Check a public repository with an open-source license and confirm the invitation to remix.",
       );
@@ -482,7 +505,7 @@ export function shareFlow({
       );
     let linked;
     try {
-      linked = f.getSource();
+      if (session.login) linked = f.getSource();
     } catch (err) {
       options.open = source.open = true;
       return showError(err.message);
@@ -519,7 +542,23 @@ export function shareFlow({
       ],
       ["Original", f.querySelector(".originBox b")?.textContent],
       ["Changes", el.changes?.value],
-      ["Demo", el.demoUrl.value],
+      ["Testing mode", el.mode.selectedOptions[0].textContent],
+      ["Demo", el.mode.value === "demo" ? el.demoUrl.value : ""],
+      [
+        "After sign-in",
+        !session.login && (memberOnly() || el.repository.value)
+          ? [
+              publicOnly() ? "Choose public visibility" : "",
+              selected("testers") ? "Select tester credits" : "",
+              selected("remix") || el.repository.value
+                ? "Confirm source and license"
+                : "",
+              p.from ? "Confirm remix credit" : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "",
+      ],
       ["Instructions", el.instructions.value],
       [
         "Access",
@@ -546,6 +585,7 @@ export function shareFlow({
         .map(([k, v]) => `<dt>${k}</dt><dd>${e(v)}</dd>`)
         .join("")}</dl>
       <aside>${el.visibility.value === "public" ? "Anyone can discover this project." : "Anyone with the link can view this project."} ${!session.login ? "Keep this browser to manage your project." : ""}</aside>`;
+    f.saveDraft();
     go(3);
   }
   start.querySelector(".flowNext").onclick = () => advance();
@@ -576,6 +616,9 @@ export function shareFlow({
   f.retry = () => go(2);
   f.captured = async (result) => {
     suggest();
+    if (result.captureId) ideas.offer(result.captureId);
+    f.saveDraft();
+    if (result.cover || result.captureId || getCover()) embedding.run();
     if (selected("remix") && result.repository && !el.repository.value) {
       el.repository.value = result.repository;
       el.repository.oninput();
@@ -590,6 +633,8 @@ export function shareFlow({
       await source.querySelector(".checkRepo").onclick();
     }
   };
+  draftTools({ f, start, p, login, selectedKeys, getCover, ideas, editor });
+  embedding.reset();
   if (p.agent) help.open = true;
   if (p.draft && el.url.value && validLink()) {
     lastURL = el.url.value;

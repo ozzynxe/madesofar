@@ -20,7 +20,9 @@ Open /share and enter the deployed URL. Choose feedback, testers, collaborators,
 
 Requesting testers, opening a collaboration opportunity and inviting remixes require a signed-in creator and a public listing. Review the proposed task, success criteria, credit count and source permissions. New collaboration briefs and tester reservations are saved in the same transaction as the listing. Existing projects still use their Collaboration and Exchange controls.
 
-Category, question and brief suggestions use local rules and editable templates. A GitHub link found on a captured page is only a suggestion. The creator must check and confirm the repository and explicitly invite remixes.
+Start any draft before GitHub sign-in. New drafts are stored in the browser profile and can be reopened or discarded from Share project. Anyone using that profile can see the drafts. Covers may be omitted if storage is full. Files, source confirmation, visibility and tester spending must be selected again. Successful publication removes the saved draft.
+
+Category, question and brief suggestions start with local rules and editable templates. When OpenAI is configured, select Suggest with AI after capture to request a product overview, three test tasks and three collaboration briefs. Choose feedback or testers to see questions and collaboration to see briefs. Only the captured public title, description and up to 3,000 characters of visible page text are sent. Captures expire after 15 minutes or one use for analysis. Suggestions are editable. Verify any product claims. A GitHub link found on a captured page is only a suggestion. The creator must check and confirm the repository and explicitly invite remixes.
 
 Share project accepts a URL. Generate preview visits a public HTTPS page using Chrome, extracts its title and description or visible text, and takes a screenshot. Network restrictions, login screens, dynamic content or bot checks can interfere. Review the draft and use a manual cover if needed. Avoid sensitive URLs and material. Published links only work on this machine while the server is local.
 
@@ -42,11 +44,17 @@ Source versions remain pinned until the creator checks for updates and saves. Lo
 
 Use Remix on a public remixable creation. Describe a goal, copy instructions to a coding agent, then follow the attributed draft URL to publish your version. The CLI also accepts --from, --revision and --changes together. The original identity, source revision and license are captured from the public listing. Public remixes and credited components appear on the detail page. Parent attribution is fixed, including after the original is removed. Only public descendants appear on the original. Publishing changes to code and hosting a new version are separate from recording it on VibeRepo.
 
-More options includes a dedicated external demo, access requirements, example data, visitor instructions and a structured development guide. Agent ready means the guide has a stack and instructions to install, start and test a linked source project. No build is executed. Do not include secrets.
+Demo & visitor access offers testing modes, visitor instructions and access requirements. More options includes the development guide. Agent ready means the guide has a stack and instructions to install, start and test a linked source project. No build is executed. Do not include secrets.
 
 In production the web service checks one eligible public HTML demo per minute, oldest first, with a six-hour minimum interval for scheduled rechecks. Checks follow the same public HTTPS and redirect restrictions as previews. Owners receive one notice after two failed checks until recovery. This checks page reachability only. Creator statements about login or sample data are displayed separately.
 
 Natural-language search uses shared local ranking and synonym groups in the browser and the public catalog. Try the q parameter on /api/v1/creations. See [the agent guide](public/agents.md) for request examples.
+
+## Testing modes
+
+Choose Live app to preview the app URL when supported, Interactive demo for a separate HTTPS experience or External app to always open the main site in another tab. Check embedding evaluates the final response after redirects. Try preview checks the actual app in the browser. Enable with my agent provides site-specific instructions. A successful header check alone cannot verify usability or privacy.
+
+To opt into discovery, serve an HTML page on the final app origin at /demo/viberepo with the response header `VibeRepo-Demo: 1`. Limit its CSP frame-ancestors to the exact VibeRepo origin. Serve fictional, resettable data, with no accounts or privileged operations. Keep the rest of the site protected. See [the agent guide](public/agents.md). The demo stays on the creator’s infrastructure.
 
 ## Previews
 

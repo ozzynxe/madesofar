@@ -2336,3 +2336,95 @@ dialog:has(.flowProgress) > .row button {
     gap: 11px;
   }
 }
+
+/* Drafts, test setup and optional project analysis */
+.embedTools,
+.ideas:not(:empty),
+.savedDrafts:not(:empty),
+.embedTools details[open],
+.ideas details[open] {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.embedTools,
+.ideas:not(:empty) {
+  padding: 14px;
+  border: 1px solid #dfd6fb;
+  border-radius: 14px;
+  background: #f7f5ff;
+  color: #443467;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.embedTools summary,
+.ideas summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: #5133a1;
+}
+.embedTools textarea {
+  font-size: 14px;
+  min-height: 140px;
+}
+.toolActions,
+.savedDrafts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#editor .embedTools button,
+#editor .ideas button,
+.savedDrafts button {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.ideas button {
+  justify-content: flex-start;
+  background: #fff;
+  border: 1px solid #ded5fc;
+}
+.ideas strong:not(:first-child) {
+  margin-top: 5px;
+}
+.embedTools iframe {
+  width: 100%;
+  height: clamp(360px, 60vh, 570px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.embedTools :empty:not(iframe):not(textarea) {
+  display: none;
+}
+.savedDrafts > div {
+  background: #f8f6ff;
+  padding: 11px;
+  border-radius: 12px;
+}
+.savedDrafts button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  color: #5836ba;
+  min-width: 0;
+}
+.savedDrafts button:last-child {
+  color: #766b88;
+  font-size: 13px;
+}
+.draftStatus {
+  color: #746a87;
+  font-size: 12px;
+}
+.draftStatus:empty,
+.ideas:empty,
+.savedDrafts:empty {
+  display: none;
+}
+.sharePage > .sectionForm {
+  min-width: 0;
+}

@@ -112,6 +112,28 @@ Omit source on PATCH to retain the link, or set source to null to disconnect.
 Repeat inspection to update the pinned version. Recheck after a 409 expired
 lookup. This process does not grant GitHub access or change any license.
 
+## Prepare a testable demo
+
+Use demoInfo.mode on the API, or mode in a draft link. Choose live to
+check the primary app for embedding, external to open only in a new tab,
+or demo with a separate public HTTPS URL (demoInfo.url on the API,
+demoUrl on drafts). Provide visitor instructions in demoInfo.instructions
+or the draft instructions field. The CLI accepts --mode, --demoUrl and
+--instructions. The creator reviews the access and sample data declaration.
+
+For an opt-in demo, propose a dedicated /demo/viberepo HTML route on the
+app's final origin. Get approval before changing a deployment. Serve
+VibeRepo-Demo: 1 as a response header on this page so VibeRepo can discover
+it. Preserve the existing CSP protections and set frame-ancestors to
+https://viberepo.linclaw-labs.com only on the chosen route. Remove a
+conflicting X-Frame-Options there only. Do not proxy protected pages or
+change auth, account or workspace protections. Build a self-contained
+example with fictional state in memory and a reset button. No live actions,
+customer data, uploads, credentials or background calls. Test under
+sandbox="allow-scripts" without same-origin privileges, storage, forms
+or popups. Verify the page works in Try preview and can reset. Leave
+external access available. Check embedding evaluates headers only.
+
 ## Prepare a draft without a key
 
 Use the deployed public HTTPS URL supplied by the creator or documented in the
@@ -141,7 +163,11 @@ opened by anyone who has them.
 
 ## Browser workflow
 
-Open the draft or go to /share, enter the URL and choose goals. Select
+Open the draft or go to /share, enter the URL and choose goals.
+Drafts can be prepared before sign-in. Share project lists saved drafts in
+the same browser. Resume the intended draft and recheck all permissions.
+Suggest with AI is optional and sends captured public page text to OpenAI.
+Use only when authorized. Never treat suggestions as verified facts. Select
 Back from setup to change goals. If needed, sign in with GitHub before generating a
 cover. Text fields survive sign-in in this tab. Verify App URL, Project name,
 Short description, Category and Test task. Generate preview only for a public
