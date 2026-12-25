@@ -53,7 +53,7 @@ export function boardUI({
      : ""
  }
  ${own && t.status !== "accepted" ? `<p>Your application · ${e(own.state)}</p>` : ""}
- ${!p.mine && !own && t.status === "open" && board.enabled ? (signed ? button("apply", "I’d like to help", "", "primary") : '<a href="/auth/github" class="joinLogin">Sign in with GitHub to apply →</a>') : ""}
+ ${!p.mine && !own && t.status === "open" && board.enabled ? (signed ? button("apply", "I’d like to help", "", "primary") : '<a href="/signin" class="joinLogin">Sign in to apply →</a>') : ""}
  ${versions
    .slice()
    .reverse()

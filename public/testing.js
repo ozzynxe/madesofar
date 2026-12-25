@@ -17,7 +17,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
   root.innerHTML = `<section class="testIntro">
  <div class="testLabel">${i("clipboard-check")} Test this app</div>
  <strong>${e(task)}</strong>
- ${eligible ? "<small>Earn 1 credit if the creator marks your report helpful</small>" : project.slots && !signed ? '<a href="/auth/github">Sign in with GitHub to earn a credit</a>' : ""}
+ ${eligible ? "<small>Earn 1 credit if the creator marks your report helpful</small>" : project.slots && !signed ? '<a href="/signin">Sign in to earn a credit</a>' : ""}
  <button class="primary startTest">${i("play")} Start test</button>
  <div class="hint">${i("lock-keyhole")} Your report goes only to the creator.</div>
  </section><div class="workbench"></div>${mine ? '<section class="reports"></section>' : ""}`;

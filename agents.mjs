@@ -32,7 +32,7 @@ export function agents({
  id TEXT PRIMARY KEY,owner TEXT NOT NULL,label TEXT,hash TEXT UNIQUE,permissions TEXT,remaining INTEGER CHECK(remaining>=0),expires INTEGER);
  CREATE TABLE IF NOT EXISTS receipts(keyId TEXT,ref TEXT,signature TEXT,response TEXT,PRIMARY KEY(keyId,ref));`);
   function manage({ owner, body, send }) {
-    if (!owner) return send({ error: "Sign in with GitHub." }, 401);
+    if (!owner) return send({ error: "Sign in." }, 401);
     const keys = sql(
       "SELECT id,label,permissions,remaining,expires FROM agentKeys WHERE owner=? AND expires>? ORDER BY rowid DESC",
       owner,

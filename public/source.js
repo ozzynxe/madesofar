@@ -30,7 +30,7 @@ export function sourceEditor({ f, p, e, post, signed }) {
  <label class="permission"><input type="checkbox" required name="confirmed" ${checked === p.source ? "checked" : ""}>I confirm this public repository is the source for this creation.</label>
  ${checked.openSource ? `<label class="permission"><input name="remixable" type="checkbox" ${checked.remixable ? "checked" : ""}>Invite remixes under the existing license</label>` : "<aside>Source link only. A supported open-source license is required for remix badges.</aside>"}`
       : !signed
-        ? "Sign in with GitHub to link public source."
+        ? "Sign in to link public source."
         : "Check a public repository to pin its current version. This never changes its license or visibility.";
   }
   draw();

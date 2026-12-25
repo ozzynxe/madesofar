@@ -48,7 +48,7 @@ let list = [],
 const avatar = (p) =>
   p.photo
     ? `<img class="avatar" alt="" referrerpolicy="no-referrer" src="https://avatars.githubusercontent.com/u/${p.photo}?s=180">`
-    : `<span class="avatar">${e(p.name[0])}</span>`;
+    : `<span class="avatar">${e((p.name || p.handle || "Guest")[0])}</span>`;
 let community = { notices: [], following: [] },
   feed =
     {
@@ -94,10 +94,11 @@ const byline = (p) =>
   p.handle
     ? `<a class="creator" data-a="creator" href="/@${e(p.handle)}">${avatar(p)} @${e(p.handle)}</a>`
     : avatar(p) + e(p.name);
+const canSignIn = session.github || session.google || session.email;
 const signIn = () =>
-  session.github
-    ? '<a class="primary" href="/auth/github">Continue with GitHub</a>'
-    : "<aside>GitHub sign-in is available on the production site.</aside>";
+  canSignIn
+    ? '<a class="primary" href="/signin">Sign in</a>'
+    : "<aside>Sign-in is available on the production site.</aside>";
 function profile() {
   const p = community.profile;
   if (!p) {
@@ -115,7 +116,7 @@ function profile() {
   );
   const ratings = p.rated ? Math.round((p.helpful * 100) / p.rated) + "%" : "—";
   main.innerHTML = `<div class="back">${btn("Explore", i("arrow-left") + "Explore")}${btn("copy", i("link") + "Copy profile link")}</div>
- <div class="profileHeader">${avatar(p)}<div><h1>${e(p.name)}</h1><a href="https://github.com/${e(p.handle)}" target="_blank" rel="noreferrer">@${e(p.handle)} ↗</a></div>
+ <div class="profileHeader">${avatar(p)}<div><h1>${e(p.name)}</h1>${p.photo ? `<a href="https://github.com/${e(p.handle)}" target="_blank" rel="noreferrer">@${e(p.handle)} ↗</a>` : "@" + e(p.handle)}</div>
  ${p.mine ? btn("account", i("pencil") + "Edit profile", "soft") : btn("follow", p.following ? "Unfollow" : i("plus") + "Follow", p.following ? "soft" : "primary")}</div>
  <div class="bio">${e(p.bio)}${p.website ? `<a href="${e(p.website)}" target="_blank" rel="noreferrer">${i("link")} ${e(new URL(p.website).hostname)}</a>` : ""}</div>
  <div class="numbers">${[
@@ -160,7 +161,7 @@ function exchange() {
  </section><section class="panel"><h2>Request testers</h2><aside>Start with 3 credits. Reserve 1 credit per tester. Cancel any unfilled slots to get those credits back.</aside>
  ${
    !community.me
-     ? "<p>Sign in with GitHub to earn and spend credits.</p>"
+     ? "<p>Sign in to earn and spend credits.</p>"
      : mine
          .map(
            (
@@ -287,7 +288,7 @@ function render() {
   if (active) document.title = active.title + " · Made So Far";
   if (location.pathname === "/agents") {
     agentPage({ main, me: community.me, signIn, post, e, i, dialog });
-    const login = main.querySelector('a[href="/auth/github"]');
+    const login = main.querySelector('a[href="/signin"]');
     if (login)
       login.onclick = () => sessionStorage.setItem("agentReturn", "/agents");
     return;
@@ -666,7 +667,7 @@ function editor(p = {}) {
   document.body.append($("#toast"));
   cover = p.cover || "";
   modal.innerHTML = `<div class="row"><h2 id="modalHeading">${p.draft ? "Review project" : p.id ? "Edit project" : "Share project"}</h2>${btn("close", i("x"), "", "Close")}</div>
- ${!session.login && session.github ? '<a class="agentLink" id="draftLogin" href="/auth/github">Sign in with GitHub to publish under your profile →</a>' : ""}
+ ${!session.login && canSignIn ? '<a class="agentLink" id="draftLogin" href="/signin">Sign in to publish under your profile →</a>' : ""}
  <form id="editor">${[
    ["url", "App URL", 2048, "https://myapp.com"],
    ["title", "Project name", 70, "My app"],
@@ -1122,7 +1123,7 @@ document.onclick = async (ev) => {
       const u = community.me;
       dialog(
         "Creator profile",
-        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your GitHub photo and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
+        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
       );
       return;
     }
@@ -1141,8 +1142,8 @@ document.onclick = async (ev) => {
             ? "Signed in as @" +
               e(session.login) +
               btn("logout", "Sign out", "soft")
-            : session.github
-              ? '<a href="/auth/github" class="primary">Continue with GitHub</a><aside>Your projects and saves in this browser will move to your account. Your GitHub username, avatar, public projects and aggregate exchange stats will be visible on your profile.</aside>'
+            : canSignIn
+              ? '<a href="/signin" class="primary">Sign in</a><aside>Your projects and saves in this browser will move to your account. Your handle, public projects and aggregate exchange stats will be visible on your profile.</aside>'
               : "<b>Local profile</b><aside>Your projects and saves are linked to this browser. Clearing cookies removes your access.</aside>") +
           "</section>",
       );
@@ -1227,7 +1228,7 @@ setInterval(() => {
   if (!document.hidden) refresh().catch(() => {});
 }, 45000);
 if (location.search === "?signin=failed") {
-  toast("Could not sign in with GitHub. Try again.");
+  toast("Could not sign in. Try again.");
   history.replaceState(null, "", "/");
 }
 const join = sessionStorage.getItem("joinProject");

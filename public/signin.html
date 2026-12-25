@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Sign in · Made So Far</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/signin.css" />
+    <script type="module" src="/signin.js"></script>
+  </head>
+  <body>
+    <main>
+      <a class="brand" href="/"><img src="/mark.svg" alt="" /> Made So Far</a>
+      <h1>Sign in or join</h1>
+      <p id="intro">Keep your projects and feedback in one place.</p>
+      <div id="providers" hidden>
+        <div id="google" hidden></div>
+        <a id="github" href="/auth/github" hidden>Continue with GitHub</a>
+        <p class="small" id="hint">
+          Already have projects? Use your original sign-in method.
+        </p>
+        <form id="request" hidden>
+          <label for="address">Email address</label>
+          <input
+            id="address"
+            type="email"
+            placeholder="you@example.com"
+            autocomplete="email"
+            required
+            maxlength="254"
+          />
+          <button>Email me a sign-in link</button>
+        </form>
+      </div>
+      <form id="verify" hidden>
+        <label id="codeLabel" for="code">8-digit code</label>
+        <input
+          id="code"
+          inputmode="numeric"
+          pattern="[0-9]{8}"
+          maxlength="8"
+          autocomplete="one-time-code"
+        />
+        <button>Sign in</button>
+        <a href="/signin">Start over</a>
+      </form>
+      <p id="status" role="status"></p>
+      <p class="small">
+        Your email stays private. Signing in moves this browser’s guest projects
+        and saves to your account.
+      </p>
+      <footer>
+        <a href="/">Explore as a guest</a><a href="/privacy">Privacy</a>
+      </footer>
+    </main>
+  </body>
+</html>

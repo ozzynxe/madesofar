@@ -14,13 +14,21 @@ Open http://127.0.0.1:3000. Use the same browser and hostname to retain local ow
     npm test
     npm run share -- https://example.com --goals feedback,collaborate --question 'Is the first step clear?' --print
 
+## Sign-in options
+
+Open /signin. Providers appear when configured. Guests can still share ordinary feedback. Sign in using the original method to keep existing projects. GitHub accounts are separate. A verified Gmail address through Google and the same address through email use one profile. Other Google accounts use their Google subject identifier. New non-GitHub profiles get a random handle and can edit their display name.
+
+- Set GOOGLE_CLIENT_ID to a Google Identity Services web client ID. Register the exact JavaScript origin. Production uses PUBLIC_ORIGIN for Google and keeps LEGACY_ORIGIN available for GitHub and email. No Google client secret is needed.
+- Set SIGNIN_FROM and AWS_REGION and provide AWS SDK credentials restricted to ses:SendEmail from the verified sender. Keep secrets outside the checkout. The production container reads /run/viberepo/signin.env. Review public/privacy.html and set your own contact details before self-hosting.
+- Open the emailed link in the original browser or type its eight-digit code into the requesting tab. Challenges are held in memory, last ten minutes, survive five attempts at most and expire on restart. The deployment uses a single web process. Multiple replicas require shared challenge and rate-limit storage.
+
 ## Publishing
 
 Open /share and enter the deployed URL. Choose feedback, testers, collaborators, remixes or a showcase. Generate a cover or enter details manually. Review the project before publishing. The default is unlisted and spends no credits. Guests can share for feedback from the same browser.
 
 Requesting testers, opening a collaboration opportunity and inviting remixes require a signed-in creator and a public listing. Review the proposed task, success criteria, credit count and source permissions. New collaboration briefs and tester reservations are saved in the same transaction as the listing. Existing projects still use their Collaboration and Exchange controls.
 
-Start any draft before GitHub sign-in. New drafts are stored in the browser profile and can be reopened or discarded from Share project. Anyone using that profile can see the drafts. Covers may be omitted if storage is full. Files, source confirmation, visibility and tester spending must be selected again. Successful publication removes the saved draft.
+Start any draft before sign-in. New drafts are stored in the browser profile and can be reopened or discarded from Share project. Anyone using that profile can see the drafts. Covers may be omitted if storage is full. Files, source confirmation, visibility and tester spending must be selected again. Successful publication removes the saved draft.
 
 Category, question and brief suggestions start with local rules and editable templates. When OpenAI is configured, select Suggest with AI after capture to request a product overview, three test tasks and three collaboration briefs. Choose feedback or testers to see questions and collaboration to see briefs. Only the captured public title, description and up to 3,000 characters of visible page text are sent. Captures expire after 15 minutes or one use for analysis. Suggestions are editable. Verify any product claims. A GitHub link found on a captured page is only a suggestion. The creator must check and confirm the repository and explicitly invite remixes.
 
@@ -78,7 +86,7 @@ Notes and outcomes are self-reported. Elapsed time is wall time since Start test
 
 ## Community
 
-GitHub sign-in creates a public profile at /@username with three starter credits. The profile includes public builds and aggregate exchange ratings. Reports, credit balances and notices stay private. The bell checks for new activity every 45 seconds while the page is visible.
+First sign-in creates a public profile at /@username with three starter credits. The profile includes public builds and aggregate exchange ratings. Reports, credit balances and notices stay private. The bell checks for new activity every 45 seconds while the page is visible.
 
 At /exchange, each requested test reserves one credit on a public build with a task. Cancel remaining requests, remove the task or unlist the project to recover unused credits. A different signed-in user can submit one exchange report per project. Marking it helpful pays the tester one credit. Deleting a project pays outstanding unrated testers and removes its reviews. Ordinary feedback stays available without credits or sign-in.
 

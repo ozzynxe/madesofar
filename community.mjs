@@ -45,7 +45,7 @@ export function community(db, sql, run) {
       name: name || person.handle,
       bio,
       website,
-      photo: owner.slice(7),
+      photo: owner.startsWith("github:") ? owner.slice(7) : null,
       mine: viewer === owner,
       following: !!one(
         "SELECT 1 FROM follows WHERE viewer=? AND creator=?",
@@ -160,7 +160,7 @@ export function community(db, sql, run) {
       return send({ ok: true });
     }
     const me = account(owner);
-    if (!me) return send({ error: "Sign in with GitHub first." }, 403);
+    if (!me) return send({ error: "Sign in first." }, 403);
     if (action === "editProfile") {
       const website = field("website", 250);
       if (website) {

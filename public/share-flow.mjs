@@ -194,17 +194,17 @@ export function shareFlow({
   const goalNote = intent.querySelector(".goalNote");
   function explain() {
     goalNote.textContent = publicOnly()
-      ? "Draft now. To publish these goals, sign in with GitHub and choose Public. Nothing is posted until you confirm."
+      ? "Draft now. To publish these goals, sign in and choose Public. Nothing is posted until you confirm."
       : "Anyone with the link can give feedback. No account or credits required.";
     if (selected("testers") && session.login)
       goalNote.textContent += " You have " + credits + " credits.";
     if (p.from)
       goalNote.textContent +=
-        " Publishing a remix requires GitHub sign-in for credit.";
+        " Publishing a remix requires sign-in for credit.";
     if (login) login.hidden = true;
     if (memberOnly() && !session.login && !login)
       goalNote.textContent =
-        "Draft here without signing in. Publishing these goals requires GitHub sign-in on the hosted site.";
+        "Draft here without signing in. Publishing these goals requires sign-in on the hosted site.";
     showError("");
   }
   intent.onchange = explain;
@@ -383,7 +383,7 @@ export function shareFlow({
     wasRemix = selected("remix");
     if (login) {
       hint.before(login);
-      login.textContent = "Sign in with GitHub to publish under your profile →";
+      login.textContent = "Sign in to publish under your profile →";
       login.hidden = false;
     }
     if (selected("remix") || selected("collaborate")) {
@@ -423,7 +423,7 @@ export function shareFlow({
       review.append(note);
       if (login) {
         login.hidden = false;
-        login.textContent = "Sign in with GitHub to continue →";
+        login.textContent = "Sign in to continue →";
         review.append(login);
       }
     }

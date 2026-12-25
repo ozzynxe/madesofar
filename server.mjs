@@ -1,3 +1,10 @@
+import {
+  accounts,
+  challenges,
+  addressOf,
+  emailEnabled,
+  googleId,
+} from "./signin.mjs";
 import { homePreview, isHome } from "./public/preview.mjs";
 import { creations, ready } from "./creations.mjs";
 import { sources } from "./source.mjs";
@@ -19,9 +26,10 @@ import { readFile } from "node:fs/promises";
 import { randomUUID, randomBytes } from "node:crypto";
 const origin = process.env.PUBLIC_ORIGIN;
 const hosts = new Map(
-  [origin, process.env.LEGACY_ORIGIN].filter(Boolean).map(value => {
+  [origin, process.env.LEGACY_ORIGIN].filter(Boolean).map((value) => {
     const site = new URL(value);
-    if (site.protocol !== "https:" || site.origin !== value) throw Error("Invalid production origin");
+    if (site.protocol !== "https:" || site.origin !== value)
+      throw Error("Invalid production origin");
     return [site.host, site.origin];
   }),
 );
@@ -51,6 +59,8 @@ CREATE TABLE IF NOT EXISTS comments(id TEXT, owner TEXT, data TEXT);`);
 const sql = (q, ...a) => db.prepare(q).all(...a);
 const run = (q, ...a) => db.prepare(q).run(...a);
 const social = community(db, sql, run);
+const member = accounts(db),
+  challengesFor = challenges();
 function save(key, owner, row, data, demoChanged = false) {
   creation.saved(key, owner, row ? JSON.parse(row.data) : null, data);
   social.update(
@@ -267,7 +277,9 @@ export const server = createServer(async (req, res) => {
   };
   try {
     const port = process.env.PORT || 3000;
-    const base = origin ? hosts.get(req.headers.host) : "http://" + req.headers.host;
+    const base = origin
+      ? hosts.get(req.headers.host)
+      : "http://" + req.headers.host;
     const client = req.headers["x-real-ip"] || req.socket.remoteAddress;
     if (origin) {
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -326,14 +338,22 @@ export const server = createServer(async (req, res) => {
     }
     if (path != "/api" && path != "/session" && !path.startsWith("/auth/")) {
       let file =
-        path.startsWith("/p/") ||
-        path.startsWith("/@") ||
-        ["/exchange", "/agents", "/share", "/my-projects", "/saved"].includes(
-          path,
-        ) ||
-        path == "/"
-          ? "public/index.html"
-          : "public" + path;
+        path === "/privacy"
+          ? "public/privacy.html"
+          : path === "/signin"
+            ? "public/signin.html"
+            : path.startsWith("/p/") ||
+                path.startsWith("/@") ||
+                [
+                  "/exchange",
+                  "/agents",
+                  "/share",
+                  "/my-projects",
+                  "/saved",
+                ].includes(path) ||
+                path == "/"
+              ? "public/index.html"
+              : "public" + path;
       if (path == "/font.woff2")
         file =
           "node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2";
@@ -342,10 +362,15 @@ export const server = createServer(async (req, res) => {
       const mime = types[file.split(".").pop()];
       if (!mime) return send({}, 404);
       const data = await readFile(file);
+      const signPage = file === "public/signin.html";
+      if (signPage)
+        res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       const ancestors = req.url === homePreview ? "'self'" : "'none'";
       res.writeHead(200, {
         "Content-Type": mime,
-        "Content-Security-Policy": `default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors ${ancestors}; base-uri 'none'`,
+        "Content-Security-Policy": signPage
+          ? "default-src 'self'; img-src 'self' data:; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          : `default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors ${ancestors}; base-uri 'none'`,
       });
       return res.end(data);
     }
@@ -389,21 +414,76 @@ export const server = createServer(async (req, res) => {
     if (path === "/session")
       return send({
         login: session?.login,
+        email: emailEnabled,
+        google: !!googleId && (!origin || origin === base),
         github: github && (!!origin || base.includes("127.0.0.1")),
         hosted: !!origin,
         ai,
       });
     if (path.startsWith("/auth/")) {
-      if (!github || (!origin && !base.includes("127.0.0.1")))
-        return send({}, 404);
-      if (origin && limited("auth:" + client, 20))
+      if (session) return send({}, 403);
+      if (limited("auth:" + client, 40))
         return send({ error: "Please retry in a minute." }, 429);
-      if (path === "/auth/github" && !session)
+      const key = base + ":" + token;
+      const googleAvailable = !!googleId && (!origin || origin === base);
+      const get = req.method === "GET";
+      const viaGithub = github && (origin || base.includes("127.0.0.1")) && get;
+      if (path === "/auth/github" && viaGithub)
         return redirect(authorize(token, base));
-      if (path !== "/auth/callback" || session) return send({}, 403);
+      let body;
+      if (!get) {
+        if (
+          req.method !== "POST" ||
+          req.headers.origin !== base ||
+          req.headers["content-type"] !== "application/json"
+        )
+          return send({}, 403);
+        let text = "";
+        for await (const chunk of req) {
+          text += chunk;
+          if (text.length > 12000) return send({}, 413);
+        }
+        body = JSON.parse(text);
+      }
+      if (!get && path === "/auth/email" && emailEnabled) {
+        const address = addressOf(body.email);
+        if (!address)
+          return send({ error: "Enter a valid email address." }, 400);
+        if (
+          limited("mail-ip:" + client, 10, 3600000) ||
+          limited("mail-all", 100, 3600000) ||
+          limited("mail-address:" + address, 4, 3600000) ||
+          limited("mail-wait:" + address, 1, 60000)
+        )
+          return send(
+            {
+              error: "Too many requests. Wait before requesting another email.",
+            },
+            429,
+          );
+        try {
+          await challengesFor.request(key, base, address);
+          return send({ ok: true });
+        } catch {
+          return send(
+            { error: "Email could not be sent. Please try again later." },
+            503,
+          );
+        }
+      }
+      if (!get && path === "/auth/google/start" && googleAvailable)
+        return send({ clientId: googleId, nonce: challengesFor.start(key) });
       try {
-        const user = await identify(token, url.searchParams, base);
+        let user, subject;
+        if (path === "/auth/callback" && viaGithub)
+          user = await identify(token, url.searchParams, base);
+        else if (!get && path === "/auth/email/verify" && emailEnabled)
+          subject = challengesFor.email(key, body.proof);
+        else if (!get && path === "/auth/google" && googleAvailable)
+          subject = await challengesFor.google(key, body.credential, googleId);
+        else return send({}, 404);
         db.exec("BEGIN IMMEDIATE");
+        if (subject) user = member(subject);
         run(
           "INSERT INTO creators(owner,handle) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET handle=excluded.handle",
           user.owner,
@@ -433,10 +513,18 @@ export const server = createServer(async (req, res) => {
           Date.now() + 30 * 86400000,
         );
         db.exec("COMMIT");
-        return redirect("/");
+        return get ? redirect("/") : send({ ok: true });
       } catch {
         if (db.isTransaction) db.exec("ROLLBACK");
-        return redirect("/?signin=failed");
+        return get
+          ? redirect("/?signin=failed")
+          : send(
+              {
+                error:
+                  "Sign-in failed. Try again in the browser where you started.",
+              },
+              401,
+            );
       }
     }
     const get = (id) => sql("select * from projects where id=?", id)[0];
@@ -479,7 +567,9 @@ export const server = createServer(async (req, res) => {
               id,
               mine,
               handle: creator?.handle,
-              photo: creator?.owner.slice(7),
+              photo: creator?.owner.startsWith("github:")
+                ? creator.owner.slice(7)
+                : null,
               agentReady: ready(p),
               availability: creation.status(id),
               remixes: creation.children(id),
@@ -670,10 +760,7 @@ export const server = createServer(async (req, res) => {
     }
     if (action === "inspectSource") {
       if (!session)
-        return send(
-          { error: "Sign in with GitHub to link a repository." },
-          401,
-        );
+        return send({ error: "Sign in to link a repository." }, 401);
       return send(await source.inspect(body.repository, owner));
     }
     if (action === "publish") {

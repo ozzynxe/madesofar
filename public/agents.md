@@ -168,7 +168,7 @@ Drafts can be prepared before sign-in. Share project lists saved drafts in
 the same browser. Resume the intended draft and recheck all permissions.
 Suggest with AI is optional and sends captured public page text to OpenAI.
 Use only when authorized. Never treat suggestions as verified facts. Select
-Back from setup to change goals. If needed, sign in with GitHub before generating a
+Back from setup to change goals. If needed, sign in before generating a
 cover. Text fields survive sign-in in this tab. Verify App URL, Project name,
 Short description, Category and Test task. Generate preview only for a public
 URL. Choose Visibility. For a public project with a task, signed-in owners

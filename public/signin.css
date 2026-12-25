@@ -1,0 +1,126 @@
+@font-face {
+  font-family: DM;
+  src: url(/font.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+  padding: 28px 14px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at top, #e8e1ff, transparent 70%), #faf9ff;
+  font:
+    16px/1.5 DM,
+    sans-serif;
+  color: #211931;
+}
+main {
+  width: min(100%, 418px);
+  padding: clamp(20px, 5vw, 36px);
+  background: white;
+  border: 1px solid #e6def6;
+  border-radius: 22px;
+  box-shadow: 0 12px 48px #50269710;
+}
+main.privacy {
+  width: min(100%, 700px);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 21px;
+  letter-spacing: -0.9px;
+  color: #211931;
+  font-weight: 850;
+}
+h1 {
+  margin: 24px 0 0;
+  font-size: 32px;
+  letter-spacing: -1.35px;
+}
+h2 {
+  font-size: 20px;
+  margin-bottom: 5px;
+}
+p {
+  color: #625a73;
+  margin: 6px 0 22px;
+}
+a {
+  color: #613ad2;
+  text-decoration: none;
+  font-weight: 650;
+}
+a:hover {
+  text-decoration: underline;
+}
+#google {
+  margin: 0 auto 12px;
+  min-height: 40px;
+}
+#github,
+input,
+button {
+  border: 1px solid #dcd7e7;
+  padding: 11px 12px;
+  width: 100%;
+  border-radius: 10px;
+  font: inherit;
+}
+#github,
+button {
+  display: block;
+  text-align: center;
+  background: #241d35;
+  font-weight: 700;
+  color: white;
+  cursor: pointer;
+}
+input {
+  margin: 6px 0 12px;
+}
+button {
+  background: #6b43e5;
+  border: 0;
+}
+button:disabled {
+  opacity: 0.55;
+}
+label {
+  font-weight: 650;
+  font-size: 14px;
+}
+form {
+  border-top: 1px solid #eee8f5;
+  padding-top: 18px;
+}
+#verify a {
+  display: block;
+  text-align: center;
+  margin-top: 12px;
+}
+.small,
+footer {
+  font-size: 13px;
+  margin: 16px 0 0;
+}
+#hint {
+  margin: 12px 0 18px;
+}
+footer {
+  display: flex;
+  justify-content: space-between;
+}
+#status {
+  font-size: 14px;
+  margin: 12px 0;
+  color: #95364a;
+}
+[hidden] {
+  display: none !important;
+}
