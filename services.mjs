@@ -7,13 +7,11 @@ const {
 export const github = !!(client_id && secret),
   ai = !!key;
 const pending = new Map();
-const redirect_uri =
-  (process.env.PUBLIC_ORIGIN ||
-    "http://127.0.0.1:" + (process.env.PORT || 3000)) + "/auth/callback";
-export function authorize(token) {
+export function authorize(token, base) {
+  const redirect_uri = base + "/auth/callback";
   const state = randomBytes(32).toString("hex"),
     verifier = randomBytes(32).toString("base64url");
-  pending.set(token, { state, verifier });
+  pending.set(token, { state, verifier, base });
   setTimeout(() => {
     if (pending.get(token)?.state === state) pending.delete(token);
   }, 600000).unref();
@@ -31,9 +29,10 @@ export function authorize(token) {
     })
   );
 }
-export async function identify(token, params) {
+export async function identify(token, params, base) {
+  const redirect_uri = base + "/auth/callback";
   const record = pending.get(token);
-  if (!record || record.state !== params.get("state") || !params.get("code"))
+  if (!record || record.base !== base || record.state !== params.get("state") || !params.get("code"))
     throw Error();
   pending.delete(token);
   const response = await fetch("https://github.com/login/oauth/access_token", {

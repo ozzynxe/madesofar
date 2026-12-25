@@ -1,5 +1,5 @@
 {
-  "name": "viberepo",
+  "name": "madesofar",
   "version": "1.0.0",
   "description": "Test apps, share feedback and remix open projects with coding agents.",
   "main": "server.mjs",
@@ -18,8 +18,8 @@
     "playwright-core": "^1.66.1"
   },
   "bin": {
-    "viberepo-share": "./share.mjs"
+    "madesofar-share": "./share.mjs"
   },
-  "homepage": "https://viberepo.linclaw-labs.com",
-  "repository": "github:ozzynxe/viberepo"
+  "homepage": "https://madesofar.com",
+  "repository": "github:ozzynxe/madesofar"
 }

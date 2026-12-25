@@ -206,7 +206,7 @@ export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
  <h3>Development guide</h3>
  ${
    d
-     ? `<aside>Creator-provided instructions. Review commands before running them. VibeRepo has not verified this build.</aside>
+     ? `<aside>Creator-provided instructions. Review commands before running them. Made So Far has not verified this build.</aside>
  <dl>${fields
    .filter(([k]) => d[k])
    .map(([k, label]) => `<dt>${label}</dt><dd>${e(d[k])}</dd>`)

@@ -18,6 +18,13 @@ import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { randomUUID, randomBytes } from "node:crypto";
 const origin = process.env.PUBLIC_ORIGIN;
+const hosts = new Map(
+  [origin, process.env.LEGACY_ORIGIN].filter(Boolean).map(value => {
+    const site = new URL(value);
+    if (site.protocol !== "https:" || site.origin !== value) throw Error("Invalid production origin");
+    return [site.host, site.origin];
+  }),
+);
 const quota = new Map();
 function limited(key, max, interval = 60000) {
   const now = Date.now();
@@ -260,12 +267,12 @@ export const server = createServer(async (req, res) => {
   };
   try {
     const port = process.env.PORT || 3000;
-    const base = origin || "http://" + req.headers.host;
+    const base = origin ? hosts.get(req.headers.host) : "http://" + req.headers.host;
     const client = req.headers["x-real-ip"] || req.socket.remoteAddress;
     if (origin) {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
-      if (req.headers.host !== new URL(origin).host) return send({}, 403);
+      if (!base) return send({}, 403);
       if (path === "/health") {
         sql("select 1");
         return send({ ok: true });
@@ -392,10 +399,10 @@ export const server = createServer(async (req, res) => {
       if (origin && limited("auth:" + client, 20))
         return send({ error: "Please retry in a minute." }, 429);
       if (path === "/auth/github" && !session)
-        return redirect(authorize(token));
+        return redirect(authorize(token, base));
       if (path !== "/auth/callback" || session) return send({}, 403);
       try {
-        const user = await identify(token, url.searchParams);
+        const user = await identify(token, url.searchParams, base);
         db.exec("BEGIN IMMEDIATE");
         run(
           "INSERT INTO creators(owner,handle) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET handle=excluded.handle",
@@ -943,5 +950,5 @@ export const server = createServer(async (req, res) => {
 }).listen(
   Number(process.env.PORT || 3000),
   origin ? "0.0.0.0" : "127.0.0.1",
-  () => console.log("VibeRepo ready"),
+  () => console.log("Made So Far ready"),
 );

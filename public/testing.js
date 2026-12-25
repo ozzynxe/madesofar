@@ -319,7 +319,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
           const guide = find(".guide"),
             previous = guide.textContent;
           guide.textContent =
-            "This panel stays above your app. Keep VibeRepo open.";
+            "This panel stays above your app. Keep Made So Far open.";
           float.textContent = "Dock panel";
           win.document.body.append(f);
           work.innerHTML =

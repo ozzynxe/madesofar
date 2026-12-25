@@ -77,7 +77,7 @@ export function agentPrompt(origin, url, selected) {
   return [
     "Read " +
       origin +
-      "/agents.md and prepare a VibeRepo sharing draft for " +
+      "/agents.md and prepare a Made So Far sharing draft for " +
       (url || "this project. Ask me for the public HTTPS address if needed") +
       ".",
     selected.length
@@ -125,7 +125,7 @@ export function shareFlow({
     return node;
   };
   const start =
-    page(`<aside>Use a public link to your working app. VibeRepo creates a showcase while your app stays on its current host.</aside>
+    page(`<aside>Use a public link to your working app. Your app stays on its current host. You decide who can see it and whether to invite remixes.</aside>
     <button class="flowNext" type="button">Continue ${i("arrow-right")}</button>
     <details class="agentHelp"><summary>Share through my agent</summary>
     <aside>Paste these instructions into your coding agent. You’ll get a draft to review here.</aside>

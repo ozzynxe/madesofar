@@ -256,11 +256,11 @@ function render() {
       ? "Agent access"
       : handle()
         ? "@" + handle()
-        : view) + " · VibeRepo";
+        : view) + " · Made So Far";
   $("nav").innerHTML =
     btn(
       "Explore",
-      `<svg width="37" height="32" viewBox="0 0 37 32" fill="none" stroke="#7349ed" stroke-width="6" stroke-linecap="round"><path d="M4 10l5 14L18 5m1 22L30 5m-1 19 5-10"/></svg>VibeRepo`,
+      `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#7045e8"/><path d="M7 25V15l6 7 6-12v15" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="23" r="3" fill="#dafe87"/></svg>Made So Far`,
       "brand",
     ) +
     "<section>" +
@@ -284,7 +284,7 @@ function render() {
     );
   $("nav .selected")?.setAttribute("aria-current", "page");
   active = list.find((p) => p.id === id());
-  if (active) document.title = active.title + " · VibeRepo";
+  if (active) document.title = active.title + " · Made So Far";
   if (location.pathname === "/agents") {
     agentPage({ main, me: community.me, signIn, post, e, i, dialog });
     const login = main.querySelector('a[href="/auth/github"]');
@@ -305,10 +305,10 @@ function render() {
   main.innerHTML =
     (explore
       ? `<article class="vision"><canvas aria-hidden="true"></canvas>
- <div class="visionLabel">${i("git-fork")} Open collaboration for AI builders</div>
- <h1>Build on what<br>others have built.</h1>
- <p>Discover working software. Remix it with your AI agent. <br>Share what you create and help others build on it.</p>
- <div class="heroActions"><a href="#creations" class="primary">Explore creations ${i("arrow-down")}</a>${btn("publish", i("plus") + "Share your creation", "shareHero")}</div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}${btn("agentShare", "Share through my agent", "tourLink agentShortcut")}</article>`
+ <div class="visionLabel">${i("users-round")} A community for people building with AI</div>
+ <h1>Show the world what<br>you’ve made so far.</h1>
+ <p>Share a working app, get feedback and find collaborators. <br>Try apps and remix open projects with your AI agent.</p>
+ <div class="heroActions">${btn("publish", i("plus") + "Share your app", "primary")}<a href="#creations" class="shareHero">Explore creations ${i("arrow-down")}</a></div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}${btn("agentShare", "Share through my agent", "tourLink agentShortcut")}</article>`
       : `<article><canvas></canvas><h1>${view}</h1>
  <p>${view === "Saved" ? "Your bookmarked projects." : "Manage your showcases and review feedback."}</p>
  ${search}</article>`) +
@@ -451,7 +451,7 @@ function preview(p) {
       )}${["🏃 Run", "📖 Read", "💧 Water", "🌱 Meditate"].map((s, j) => "<div>" + s + "</div>" + Array.from({ length: 7 }, (_, k) => `<button style="--c:${["#ff9057", "#b396fc", "#75bafc", "#61c9a1"][j]}" class="${k < 5 && k !== j + 1 ? "done" : ""}" aria-label="${s} day ${k + 1}">✓</button>`).join("")).join("")}</div></div>`,
     timer:
       "<span>F O C U S</span><strong>25:00</strong><button>▷ &nbsp; Start focus</button>",
-    code: '<div class="editor">🔴 🟡 🟢　 data.json<pre>{\n  "project": "VibeRepo",\n  "active": true,\n  "tags": ["tools", "web"]\n}</pre></div>',
+    code: '<div class="editor">🔴 🟡 🟢　 data.json<pre>{\n  "project": "Made So Far",\n  "active": true,\n  "tags": ["tools", "web"]\n}</pre></div>',
     colors:
       '<strong>Hue Studio</strong><div class="palette">' +
       ["ff7855", "fca6c3", "ffe696", "bfa6fc", "7154de"]
@@ -485,7 +485,7 @@ function detail(p) {
  ${p.sample ? "" : `<section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${sourceBadges(p, e)}</section>`}
  <div class="details"><div><div class="preview">${preview(p)}${save(p)}</div>
  <div id="play"></div><div id="live"></div>
- ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${external ? "Open this app in a new tab to test it." : home ? "Live VibeRepo · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
+ ${p.sample ? `<div class="row"><h2>${e(p.title)}</h2>${badge(p)}</div>${byCreator}<p>${e(p.description)}</p><aside>Interactive sample · Example creator and activity</aside>` : `<div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Live preview"), "primary") : ""}<a class="external" href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Improve") + "</button>" : ""}${btn("feedback", i("message-circle") + "Feedback", "soft")}</div><aside>${external ? "Open this app in a new tab to test it." : home ? "Live Made So Far · Changes affect your current session." : "External site · " + e(new URL(demoUrl).hostname)}</aside>`}</div>
  <section class="panel"><div id="testing"></div><h2 class="publicHeading">Feedback (${p.comments.length})</h2><p>${e(p.sample ? p.question || "What do you think of this project?" : "Comments here are visible to everyone with the link.")}</p>
  ${p.mine ? '<div id="insights"></div>' : ""}
  <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>

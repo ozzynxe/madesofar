@@ -45,7 +45,7 @@ async function asset(url, signal) {
         family: 4,
         lookup: (_, opts, cb) => cb(null, address, 4),
         headers: {
-          "user-agent": "Mozilla/5.0 (compatible; VibeRepoPreview/1.0)",
+          "user-agent": "Mozilla/5.0 (compatible; MadeSoFarPreview/1.0)",
         },
       },
       (res) => {
@@ -65,6 +65,7 @@ async function asset(url, signal) {
             "access-control-allow-origin",
             "content-security-policy",
             "x-frame-options",
+            "madesofar-demo",
             "viberepo-demo",
           ])
             if (res.headers[k]) headers[k] = res.headers[k];
@@ -281,16 +282,19 @@ export async function diagnose(
       : "X-Frame-Options";
   const result = { allowed, policy, host: new URL(page.url).hostname };
   // Explicit marker prevents SPA fallback pages being mistaken for demos.
-  if (discover)
+  if (discover) for (const name of ["madesofar", "viberepo"]) {
     try {
-      const candidate = new URL("/demo/viberepo", page.url).href;
+      const candidate = new URL("/demo/" + name, page.url).href;
       const demo = candidate === page.url ? page : await load(candidate);
       if (
         demo.url === candidate &&
-        demo.file.headers["viberepo-demo"] === "1" &&
+        demo.file.headers[name + "-demo"] === "1" &&
         frameAllowed(demo.file.headers, base)
-      )
+      ) {
         result.demo = candidate;
+        break;
+      }
     } catch {}
+  }
   return result;
 }

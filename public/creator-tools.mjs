@@ -5,7 +5,7 @@ export function embeddingInstructions(origin, url, mode) {
   const target =
     mode === "live"
       ? site.origin + site.pathname
-      : site.origin + "/demo/viberepo";
+      : site.origin + "/demo/madesofar";
   return [
     "Prepare " +
       target +
@@ -17,7 +17,7 @@ export function embeddingInstructions(origin, url, mode) {
       origin +
       " and remove conflicting X-Frame-Options. Keep other routes and CSP protections intact. Never grant wildcard access. Serve the policy as a response header.",
     mode === "demo"
-      ? "Set VibeRepo-Demo: 1 on the dedicated /demo/viberepo HTML response to opt into discovery."
+      ? "Set MadeSoFar-Demo: 1 on the dedicated /demo/madesofar HTML response to opt into discovery."
       : "If the page handles real accounts or sensitive actions, propose a dedicated demo instead and ask me first.",
     'Test in an iframe with sandbox="allow-scripts" and no cookies, storage, forms, popups or same-origin privileges. Check scripts, styles and assets in that sandbox, verify unrelated sites remain blocked and return the final HTTPS URL.',
   ].join("\n\n");

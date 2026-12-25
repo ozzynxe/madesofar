@@ -37,7 +37,7 @@ const { values, positionals } = parseArgs({
 });
 if (values.help || !positionals.length) {
   console.log(
-    "Usage: viberepo-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--goals feedback,testers,collaborate,remix,showcase] [--mode live|demo|external] [--demoUrl https://example.com/demo/viberepo] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
+    "Usage: madesofar-share https://example.com [--title Name] [--description Text] [--question Text] [--category Design] [--goals feedback,testers,collaborate,remix,showcase] [--mode live|demo|external] [--demoUrl https://example.com/demo/madesofar] [--kind Component] [--repository https://github.com/owner/project] [--from project-id --revision commit --changes text] [--print] [--local]",
   );
   process.exit(values.help ? 0 : 1);
 }
@@ -122,7 +122,7 @@ if (fields.from || fields.revision || fields.changes) {
 }
 const port = Number(process.env.PORT || 3000);
 const link =
-  (local ? "http://127.0.0.1:" + port : "https://viberepo.linclaw-labs.com") +
+  (local ? "http://127.0.0.1:" + port : "https://madesofar.com") +
   "/share#share?" +
   new URLSearchParams({ url: url.href, ...fields });
 if (print || process.platform === "win32") console.log(link);

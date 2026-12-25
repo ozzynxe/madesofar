@@ -952,9 +952,9 @@ test("only the exact homepage gets the first-party preview", () => {
 });
 
 test("capture fills blanks and respects the latest title and description", () => {
-  const fields = { title: { value: "VibeRepo" }, description: { value: "" } };
-  fillMetadata(fields, { title: "Explore · VibeRepo", description: "First" });
-  assert.equal(fields.title.value, "VibeRepo");
+  const fields = { title: { value: "Made So Far" }, description: { value: "" } };
+  fillMetadata(fields, { title: "Explore · Made So Far", description: "First" });
+  assert.equal(fields.title.value, "Made So Far");
   assert.equal(fields.description.value, "First");
   fields.title.value = "";
   fillMetadata(fields, { title: "New title", description: "Second" });
@@ -1001,14 +1001,14 @@ import { embeddingInstructions, resumeData } from "./public/creator-tools.mjs";
 test("discover only marked demos which permit this origin, after redirects", async () => {
   const base = "https://show.example.org",
     root = "https://app.example.org",
-    candidate = root + "/demo/viberepo";
+    candidate = root + "/demo/madesofar";
   const load = async (url) =>
     url === candidate
       ? {
           url,
           file: {
             headers: {
-              "viberepo-demo": "1",
+              "madesofar-demo": "1",
               "content-security-policy": "frame-ancestors " + base,
             },
           },
@@ -1018,6 +1018,10 @@ test("discover only marked demos which permit this origin, after redirects", asy
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.policy, "X-Frame-Options");
   assert.equal(blocked.demo, candidate);
+  const legacy = await diagnose(root, base, true, async (url) => ({
+    url, file: { headers: { "viberepo-demo": "1" } },
+  }));
+  assert.equal(legacy.demo, root + "/demo/viberepo");
   assert.ok((await diagnose(candidate, base, false, load)).allowed);
   assert.equal(
     (await diagnose(root, "https://other.example.org", true, load)).demo,
@@ -1036,7 +1040,7 @@ test("discover only marked demos which permit this origin, after redirects", asy
     (
       await diagnose(root, base, true, async (url) => ({
         url: root + "/elsewhere",
-        file: { headers: { "viberepo-demo": "1" } },
+        file: { headers: { "madesofar-demo": "1" } },
       }))
     ).demo,
     undefined,
@@ -1049,7 +1053,7 @@ test("testing modes validate the dedicated URL and preserve the choice on edit",
   const app = {};
   creator.apply(
     app,
-    { demoInfo: { mode: "demo", url: "https://example.org/demo/viberepo" } },
+    { demoInfo: { mode: "demo", url: "https://example.org/demo/madesofar" } },
     null,
     null,
   );
@@ -1072,7 +1076,7 @@ test("agent setup omits query values and keeps framing limited to the exact orig
     "https://app.example.org/a?private=foo#key",
     "demo",
   );
-  assert.match(prompt, /app.example.org\/demo\/viberepo/);
+  assert.match(prompt, /app.example.org\/demo\/madesofar/);
   assert.match(
     prompt,
     /frame-ancestors directive to https:\/\/show.example.org/,
@@ -1136,4 +1140,13 @@ test("AI project suggestions use a bounded schema and fail cleanly on malformed 
   assert.match(ideas.questions[1],/^Read the public page/);
   data = {};
   await assert.rejects(analyzeProject(evidence));
+});
+
+test("GitHub return URLs stay bound to the initiating site", async () => {
+  const { authorize, identify } = await import("./services.mjs");
+  const base = "https://madesofar.com";
+  const request = new URL(authorize("site-check", base));
+  assert.equal(request.searchParams.get("redirect_uri"), base + "/auth/callback");
+  const callback = new URLSearchParams({ state: request.searchParams.get("state"), code: "example" });
+  await assert.rejects(identify("site-check", callback, "https://other.example"));
 });

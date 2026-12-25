@@ -53,7 +53,7 @@ export function normalizeRepo(value) {
 async function github(path, accept) {
   try {
     const r = await fetch("https://api.github.com/repos/" + path, {
-      headers: { Accept: accept, "User-Agent": "VibeRepo-public-source" },
+      headers: { Accept: accept, "User-Agent": "MadeSoFar-public-source" },
       signal: AbortSignal.timeout(9000),
       redirect: "error",
     });

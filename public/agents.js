@@ -14,7 +14,7 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
   const prompt =
     "Read " +
     location.origin +
-    "/agents.md and prepare a VibeRepo draft for this project.";
+    "/agents.md and prepare a Made So Far draft for this project.";
   main.innerHTML = `<section class="agents"><a href="/">← Explore</a>
  <h1>Agent access</h1>
  <p>Ask your coding agent to prepare a showcase. You can review it before publishing, with no key required.</p>
@@ -100,7 +100,7 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
         if (f.isConnected && f.closest("dialog").open) {
           dialog(
             "Save your key",
-            `<p>This key appears only once. Store it as VIBEREPO_TOKEN in your agent’s secret manager. Keep it out of chats, URLs and source control.</p><label>API key<textarea readonly spellcheck="false"></textarea></label><button class="primary" id="copyKey">Copy key</button>`,
+            `<p>This key appears only once. Store it as MADESOFAR_TOKEN in your agent’s secret manager. Keep it out of chats, URLs and source control.</p><label>API key<textarea readonly spellcheck="false"></textarea></label><button class="primary" id="copyKey">Copy key</button>`,
           );
           const box = document.querySelector("dialog textarea"),
             button = document.querySelector("#copyKey");

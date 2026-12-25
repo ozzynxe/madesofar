@@ -1,6 +1,6 @@
-# VibeRepo
+# Made So Far
 
-[VibeRepo](https://viberepo.linclaw-labs.com) helps people test apps, give feedback and remix open projects with their coding agents. This repository is available under the [MIT License](LICENSE). Keep the copyright and license notice in your remix.
+[Made So Far](https://madesofar.com) helps people test apps, give feedback and remix open projects with their coding agents. This repository is available under the [MIT License](LICENSE). Keep the copyright and license notice in your remix.
 
 ## Run your own copy
 
@@ -28,11 +28,11 @@ Share project accepts a URL. Generate preview visits a public HTTPS page using C
 
 ## Agent sharing
 
-The CLI opens an unlisted draft on https://viberepo.linclaw-labs.com by default. Pass --local for the local server. Use /share for the form, /agents for access settings and /agents.md for the browser workflow, REST API and retry instructions. The public guide lives in [public/agents.md](public/agents.md).
+The CLI opens an unlisted draft on https://madesofar.com by default. Pass --local for the local server. Use /share for the form, /agents for access settings and /agents.md for the browser workflow, REST API and retry instructions. The public guide lives in [public/agents.md](public/agents.md).
 
 API keys are shown once and stored as hashes. Keep them out of source control. Keys can act across projects subject to account roles and the permissions you grant. Use a separate key per agent, limit credit spending, and revoke unused keys. The feedback permission includes private notes. The summary permission sends only public comment text and categories to OpenAI.
 
- Omit --print on Mac/Linux to open it. Codex and Claude Code project skills live in .agents/skills and .claude/skills. Start the agent in this checkout to discover them. The creator reviews and publishes the draft in VibeRepo.
+ Omit --print on Mac/Linux to open it. Codex and Claude Code project skills live in .agents/skills and .claude/skills. Start the agent in this checkout to discover them. The creator reviews and publishes the draft in Made So Far.
 
 ## Source and reuse
 
@@ -42,7 +42,7 @@ Source versions remain pinned until the creator checks for updates and saves. Lo
 
 ## Remix workflow
 
-Use Remix on a public remixable creation. Describe a goal, copy instructions to a coding agent, then follow the attributed draft URL to publish your version. The CLI also accepts --from, --revision and --changes together. The original identity, source revision and license are captured from the public listing. Public remixes and credited components appear on the detail page. Parent attribution is fixed, including after the original is removed. Only public descendants appear on the original. Publishing changes to code and hosting a new version are separate from recording it on VibeRepo.
+Use Remix on a public remixable creation. Describe a goal, copy instructions to a coding agent, then follow the attributed draft URL to publish your version. The CLI also accepts --from, --revision and --changes together. The original identity, source revision and license are captured from the public listing. Public remixes and credited components appear on the detail page. Parent attribution is fixed, including after the original is removed. Only public descendants appear on the original. Publishing changes to code and hosting a new version are separate from recording it on Made So Far.
 
 Demo & visitor access offers testing modes, visitor instructions and access requirements. More options includes the development guide. Agent ready means the guide has a stack and instructions to install, start and test a linked source project. No build is executed. Do not include secrets.
 
@@ -54,11 +54,11 @@ Natural-language search uses shared local ranking and synonym groups in the brow
 
 Choose Live app to preview the app URL when supported, Interactive demo for a separate HTTPS experience or External app to always open the main site in another tab. Check embedding evaluates the final response after redirects. Try preview checks the actual app in the browser. Enable with my agent provides site-specific instructions. A successful header check alone cannot verify usability or privacy.
 
-To opt into discovery, serve an HTML page on the final app origin at /demo/viberepo with the response header `VibeRepo-Demo: 1`. Limit its CSP frame-ancestors to the exact VibeRepo origin. Serve fictional, resettable data, with no accounts or privileged operations. Keep the rest of the site protected. See [the agent guide](public/agents.md). The demo stays on the creator’s infrastructure.
+To opt into discovery, serve an HTML page on the final app origin at /demo/madesofar with the response header `MadeSoFar-Demo: 1`. Limit its CSP frame-ancestors to the exact Made So Far origin. Serve fictional, resettable data, with no accounts or privileged operations. Keep the rest of the site protected. See [the agent guide](public/agents.md). The demo stays on the creator’s infrastructure.
 
 ## Previews
 
-Before showing Live preview, VibeRepo checks framing headers on the final HTTPS response after redirects. When embedding is blocked, it offers a new tab and tries to capture a screenshot if the creator has no cover. Results are cached in memory for five minutes. External HTTPS sites run in a restricted frame. The exact VibeRepo homepage uses a dedicated same-origin preview that shares the visitor’s live session. Other sites cannot frame it. Generating a cover fills empty title and description fields only. This contacts a real site. Changes may affect production. Some sites block frames or require storage, cookies, forms or other unsupported capabilities. Open app visits the original site.
+Before showing Live preview, Made So Far checks framing headers on the final HTTPS response after redirects. When embedding is blocked, it offers a new tab and tries to capture a screenshot if the creator has no cover. Results are cached in memory for five minutes. External HTTPS sites run in a restricted frame. The exact Made So Far homepage uses a dedicated same-origin preview that shares the visitor’s live session. Other sites cannot frame it. Generating a cover fills empty title and description fields only. This contacts a real site. Changes may affect production. Some sites block frames or require storage, cookies, forms or other unsupported capabilities. Open app visits the original site.
 
 For a reproducible interactive demo, add one HTML file with inline scripts, styles and sample data up to 400 KB. Inline assets as data URLs. The sandbox has an opaque origin and restricts external resources, forms and requests. Reload resets the frame. Never include secrets. This is browser isolation, not a VM, a complete network boundary or CPU isolation. Only use trusted demos during local development.
 
@@ -74,7 +74,7 @@ Copy .env.example to .env and restart after changes. Existing environment variab
 
 Use the feedback question to describe one task, such as “Draft a sample agreement and find where to edit its end date.” On a published showcase, Start test opens a private report form. Desktop browsers with Document Picture-in-Picture support can float it above the app. In other browsers, switch back to the original tab. Standalone demos can be tested alongside the form.
 
-Notes and outcomes are self-reported. Elapsed time is wall time since Start test, including breaks. No remote page inspection or session recording takes place. Text drafts stay in the current tab's session storage until submission or discard. Screenshot attachments stay in memory until submitted and can be marked with one pin. Only attach redacted sample data. The creator can refresh Private reports to review completed submissions. Public comments and the AI comment summary exclude these reports. VibeRepo stores submitted reports in the local database until project deletion.
+Notes and outcomes are self-reported. Elapsed time is wall time since Start test, including breaks. No remote page inspection or session recording takes place. Text drafts stay in the current tab's session storage until submission or discard. Screenshot attachments stay in memory until submitted and can be marked with one pin. Only attach redacted sample data. The creator can refresh Private reports to review completed submissions. Public comments and the AI comment summary exclude these reports. Made So Far stores submitted reports in the local database until project deletion.
 
 ## Community
 
