@@ -1637,3 +1637,83 @@ dialog:has(.projectShare) {
     font-size: 16px;
   }
 }
+
+.buildIntro,
+.changeReview {
+  padding: 16px;
+  background: var(--yellow);
+  border-radius: 6px;
+  margin: 14px 0;
+}
+.buildIntro p,
+.changeReview p {
+  margin: 8px 0 12px;
+}
+.changeReview {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.changeReview details {
+  margin: 10px 0;
+}
+.buildGuide {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.buildGuide p {
+  line-height: 1.45;
+}
+.buildGuide textarea {
+  min-height: 130px;
+  font-size: 14px;
+}
+.buildGuide .workRow,
+.workBoard .workRow {
+  flex-wrap: wrap;
+}
+.buildGuide button,
+.workBoard button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workBoard .shareBuild {
+  margin: 14px 0;
+}
+.sharePurpose {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 14px;
+}
+.sharePurpose select {
+  max-width: 56%;
+  border: 1px solid var(--line);
+  background: #fffefa;
+  border-radius: 6px;
+  padding: 7px;
+}
+#workForm input[type="file"] {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+}
+#workForm label {
+  min-width: 0;
+}
+@media (max-width: 500px) {
+  .workBoard .opportunity {
+    padding: 12px;
+  }
+  .workBoard .workRow {
+    gap: 7px;
+  }
+  .buildGuide .workRow button {
+    font-size: 14px;
+  }
+}
+.workBoard > button {
+  margin: 8px 8px 10px 0;
+}

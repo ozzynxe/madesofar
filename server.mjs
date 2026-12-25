@@ -244,10 +244,22 @@ export const server = createServer(async (req, res) => {
         throw Error();
       return send(boards.opportunities(page));
     }
-    const brief = path.match(/^\/briefs\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/);
+    const brief = path.match(
+      /^\/briefs\/([a-f0-9-]{36})(?:\/([a-f0-9-]{36}))?$/,
+    );
     if (brief && req.method === "GET") {
+      if (limited("brief:" + client, 90))
+        return send({ error: "Please retry in a minute." }, 429);
       const result = boards.view(brief[1], null, brief[2]);
-      return result ? send(result) : send({ error: "Brief unavailable." }, 404);
+      if (!brief[2] && !result?.enabled)
+        return send({ error: "Board unavailable." }, 404);
+      return result
+        ? send({
+            ...result,
+            board: base + "/p/" + brief[1] + "#collaboration",
+            agentGuide: base + "/agents.md",
+          })
+        : send({ error: "Brief unavailable." }, 404);
     }
     if (
       req.method === "GET" &&
@@ -544,7 +556,13 @@ export const server = createServer(async (req, res) => {
       req.method === "GET" &&
       url.searchParams.has("board")
     ) {
-      const board = boards.view(url.searchParams.get("board"), session?.owner);
+      const board = url.searchParams.has("version")
+        ? boards.download(
+            url.searchParams.get("board"),
+            session?.owner,
+            url.searchParams.get("version"),
+          )
+        : boards.view(url.searchParams.get("board"), session?.owner);
       return board ? send(board) : send({ error: "Board unavailable." }, 404);
     }
     if (req.method == "GET") {
@@ -587,7 +605,7 @@ export const server = createServer(async (req, res) => {
               slots: social.slots(id),
               collaboration:
                 creator && p.visibility === "public"
-                  ? boards.summary(id, owner)
+                  ? boards.summary(id, owner, p)
                   : undefined,
               tested: !!session && social.reviewed(id, owner),
               likes:
@@ -1098,6 +1116,7 @@ export const server = createServer(async (req, res) => {
         run("DELETE FROM boards WHERE id=?", id);
         for (const table of [
           "projects",
+          "contributionPatches",
           "projectTraffic",
           "projectUpdates",
           "comments",

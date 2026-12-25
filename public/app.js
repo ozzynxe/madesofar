@@ -457,7 +457,7 @@ function grid() {
           : feed === "Remixable"
             ? p.source?.remixable
             : feed === "Collaborate"
-              ? p.collaboration?.open > 0
+              ? p.collaboration?.enabled
               : feed === "Following"
                 ? community.following.includes(p.handle)
                 : feed === "Needs testers"
@@ -595,7 +595,7 @@ function detail(p) {
      : `<section class="testIntro">
  <div class="testLabel">${i("pencil")} Up next</div><strong>${e(p.question || "Try the main feature. What was easy, and where did you get stuck?")}</strong>
  <div class="tryMeta">${e([accessText(p), external ? "Opens in a new tab" : home ? "Uses your current session" : p.demo ? "Standalone demo" : new URL(demoUrl).hostname].filter(Boolean).join(" · "))}</div>
- <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Build together") + "</button>" : ""}</div><aside class="previewHint"></aside>
+ <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : p.collaboration.enabled ? "Build with me" : "View team") + "</button>" : ""}</div><aside class="previewHint"></aside>
  <div id="reward"></div></section>`
  }
  <div id="play"></div><div id="live"></div><div class="preview">${preview(p)}${save(p)}</div><section id="projectLog" hidden></section></div>
@@ -1316,15 +1316,19 @@ document.onclick = async (ev) => {
     if (a === "dismissNext") {
       $(".publishedNext")?.remove();
     }
-    if (a === "shareProject" && p && !p.sample) {
+    if (["shareProject", "shareBuild"].includes(a) && p && !p.sample) {
       const inline = $(".afterShare");
-      if (inline && !modal.open) {
+      if (inline && !modal.open && a === "shareProject") {
         inline.scrollIntoView({ block: "start" });
         inline.querySelector("button").focus({ preventScroll: true });
         return;
       }
       dialog("Share project", '<div class="projectShare"></div>');
-      sharing(modal.querySelector(".projectShare"), p, { e, i });
+      sharing(modal.querySelector(".projectShare"), p, {
+        e,
+        i,
+        build: a === "shareBuild",
+      });
     }
     if (a === "close") modal.close();
     if (a === "copy") {

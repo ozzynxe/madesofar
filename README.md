@@ -103,9 +103,13 @@ Explore includes Trending, Fresh builds, Needs testers, Recently improved and Fo
 
 ## Collaboration
 
-Open a signed-in creator’s public project and select Collaboration → Open to collaboration → Post opportunity. Include a role, goal and acceptance criteria. Discover open tasks under Explore → Collaborate. A contributor applies, the owner approves one person and the contributor submits a hosted preview. Request changes to keep the revision history, or accept to credit the contributor on the project and profile. Approval never grants repository permissions. Preview links are external and remain under the contributor’s control.
+On your public project, choose Manage team → Open to collaboration. You can post a task with a goal and acceptance criteria, or welcome original proposals. Approval is the default. Link publicly available source with a recognized open-source license to enable Allow immediate starts. One person can claim each task, and pending applications still require review. Share collaboration prepares an invitation that opens the collaboration tab.
 
-Pausing stops new applications while active work continues. Unlisting hides the board and suspends the workflow until republication. Deleting a project removes its board and attribution. Private applications are visible to the creator and their individual applicant. Only the assigned contributor and creator see previews and reviews, including through their authorized agents. The API and public brief format are documented in [public/agents.md](public/agents.md).
+On a project, choose Build with me. Use a Made So Far account to start, propose or submit. No GitHub account is required. Download the build package or copy the instructions for your agent. The JSON includes a link to the source archive, the pinned revision, license, available setup information and task. Submit the resulting .patch or .diff file with tests and a summary, or provide a hosted HTTPS preview. No code runs on the service.
+
+Review with my agent provides a private download and instructions to inspect and test the change in isolation. Request revisions or accept to award credit. Acceptance does not merge, deploy or grant access. Private proposals become public on acceptance. Pausing stops new work, unlisting suspends the board and deletion removes submissions. See [agent instructions](public/agents.md) for permissions and limits.
+
+Run `npm run test:collaboration` from a Git checkout with Chrome or Chromium installed for the local owner, contributor, visitor and scoped agent workflow. The test uses temporary data and separate working copies.
 
 ## Free early access and administration
 

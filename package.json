@@ -5,6 +5,7 @@
   "main": "server.mjs",
   "scripts": {
     "test": "node --test",
+    "test:collaboration": "node prototype/contribute.mjs",
     "test:browser": "node prototype/first-user.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "share": "node share.mjs"

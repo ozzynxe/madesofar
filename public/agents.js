@@ -1,9 +1,10 @@
 const permissions = {
   "collaboration:read":
-    "Read your collaboration boards, applications and private reviews",
-  "collaboration:contribute": "Apply, withdraw and submit previews as you",
+    "Read your boards, private applications, reviews and change files",
+  "collaboration:contribute":
+    "Propose, start, apply, withdraw and submit previews or code as you",
   "collaboration:manage":
-    "Manage opportunities, approve people and accept contributions",
+    "Set participation rules, manage tasks and accept contributions",
   "projects:write":
     "Publish and edit projects, including visibility and public source links",
   "tests:request": "Use credits to request testers",

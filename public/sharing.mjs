@@ -60,9 +60,39 @@ export function shareTarget(channel, p, link, drafts) {
   }
 }
 
-export function sharing(box, p, { e, i }) {
-  const link = location.origin + "/p/" + encodeURIComponent(p.id);
-  const drafts = invitations(p, link);
+export function buildInvitations(p, link) {
+  const title = p.title;
+  const opportunity = p.collaboration.opportunities?.[0];
+  const intro = p.mine
+    ? "Build with me on " + title + "!"
+    : "The creator of " + title + " is looking for collaborators.";
+  const ask = opportunity
+    ? "Help with " + opportunity + " or suggest your own idea."
+    : "Have an idea? Propose an improvement.";
+  const mode = p.collaboration.instant
+    ? "Start with your coding agent. No GitHub account needed."
+    : "Apply to help or propose a change on Made So Far.";
+  const text = intro + "\n\n" + ask + " " + mode + "\n" + link;
+  return {
+    X:
+      (intro + " " + ask).length < 190
+        ? intro + " " + ask + "\n" + link
+        : intro + " Bring your ideas and a coding agent.\n" + link,
+    Personal: text,
+    LinkedIn: text,
+  };
+}
+export function sharing(box, p, { e, i, build = false }) {
+  const projectLink = location.origin + "/p/" + encodeURIComponent(p.id);
+  const canBuild = p.visibility === "public" && p.collaboration?.enabled;
+  const sets = {
+    feedback: invitations(p, projectLink),
+    ...(canBuild
+      ? { build: buildInvitations(p, projectLink + "#collaboration") }
+      : {}),
+  };
+  let link = projectLink,
+    drafts = sets.feedback;
   const listed = p.visibility === "public";
   const title = listed ? p.title : "Made So Far";
   const description = listed
@@ -77,6 +107,7 @@ export function sharing(box, p, { e, i }) {
   box.classList.add("shareKit");
   box.innerHTML = `
     ${listed ? "" : '<p class="shareWarning">Unlisted · Anyone with the link can open this project. A public post would give others access.</p>'}
+    ${canBuild ? '<label class="sharePurpose">Invite people to<select aria-label="Sharing goal"><option value="feedback">Give feedback</option><option value="build">Build together</option></select></label>' : ""}
     <div class="shareChannels">
     ${channels.map(([name, icon]) => `<button type="button" data-channel="${name}" aria-label="${name === "Email" ? "Share by email" : "Share on " + name}"><span aria-hidden="true">${icon}</span>${name}</button>`).join("")}
     <button type="button" class="linkCopy"><span>${i("link")}</span>Copy link</button>
@@ -92,7 +123,7 @@ export function sharing(box, p, { e, i }) {
     <div class="studioActions"><button type="button" class="soft copyDraft">Copy text</button>${navigator.share ? '<button type="button" class="soft shareDevice">Share via device</button>' : ""}</div>
     <div class="shareStatus" role="status"></div>`;
   const text = box.querySelector("textarea"),
-    select = box.querySelector("select"),
+    select = box.querySelector(".shareDraft select"),
     status = box.querySelector(".shareStatus");
   function preview(key) {
     select.value = key;
@@ -106,7 +137,16 @@ export function sharing(box, p, { e, i }) {
     status.textContent = "";
   };
   select.onchange = () => preview(select.value);
-  preview("X");
+  const purpose = box.querySelector(".sharePurpose select");
+  if (purpose) {
+    purpose.value = build ? "build" : "feedback";
+    purpose.onchange = () => {
+      drafts = sets[purpose.value];
+      link = projectLink + (purpose.value === "build" ? "#collaboration" : "");
+      preview(select.value);
+    };
+    purpose.onchange();
+  } else preview("X");
   for (const button of box.querySelectorAll("[data-channel]")) {
     button.onclick = () => {
       const channel = button.dataset.channel;

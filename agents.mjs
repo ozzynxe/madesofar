@@ -113,7 +113,10 @@ export function agents({
       let size = 0;
       const chunks = [];
       for await (const chunk of req) {
-        if ((size += chunk.length) > 16384)
+        if (
+          (size += chunk.length) >
+          (path.endsWith("/collaboration") ? 600000 : 16384)
+        )
           return send({ error: "Payload too large." }, 413);
         chunks.push(chunk);
       }
@@ -147,7 +150,7 @@ export function agents({
     const scope = collab
       ? method === "GET"
         ? "collaboration:read"
-        : ["submit", "apply", "withdraw"].includes(body.op)
+        : ["submit", "apply", "withdraw", "propose", "start"].includes(body.op)
           ? "collaboration:contribute"
           : "collaboration:manage"
       : resource === "tests"
@@ -171,7 +174,9 @@ export function agents({
     if (!permissions.includes(scope))
       return send({ error: "Requires " + scope }, 403);
     if (collab && method === "GET") {
-      const data = boards.view(id, owner);
+      const data = url.searchParams.has("version")
+        ? boards.download(id, owner, url.searchParams.get("version"))
+        : boards.view(id, owner);
       return data ? send(data) : missing();
     }
     const row =

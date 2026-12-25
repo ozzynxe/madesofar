@@ -70,7 +70,7 @@ export function card(p, { e, i, preview, byline, save }) {
       ${p.slots ? `<small>${p.slots} tester${p.slots === 1 ? "" : "s"} needed</small>` : ""}
       ${p.source?.remixable ? "<small>Remixable</small>" : ""}
       ${p.collaboration?.involved ? "<small>Collaborating</small>" : ""}
-      ${p.collaboration?.open ? `<a data-a="open" class="opening" href="/p/${e(p.id)}">${i("users")} ${e(p.collaboration.opportunities?.[0] || "Help wanted")}</a>` : ""}
+      ${p.collaboration?.enabled ? `<a class="parentLink opening" href="/p/${e(p.id)}#collaboration">${i("users")} Build with me${p.collaboration.open ? " · " + e(p.collaboration.opportunities[0]) : " · Propose an idea"}</a>` : ""}
       ${p.remix ? `<a class="parentLink" href="/p/${e(p.remix.id)}">Remixed from ${e(p.remix.title)}</a>` : ""}
       ${note(p, e, i)}
       <div class="row footActions">${btnOpen(p, i)}<button data-a="feedback">${i("message-circle")} Feedback${p.comments.length ? " (" + p.comments.length + ")" : ""}</button>${p.sample ? "" : `<button data-a="shareProject" aria-label="Share ${e(p.title)}" title="Share project">${i("share-2")}</button>`}</div>
