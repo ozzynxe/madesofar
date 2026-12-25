@@ -132,6 +132,8 @@ export function testing(project, { post, e, i, openDemo, signed }) {
   }
   reports();
   function start() {
+    if (!draft && !mine && !project.sample)
+      post("activity", { event: "testStarted" }).catch(() => {});
     if (!draft)
       draft = {
         task,

@@ -1626,7 +1626,11 @@ footer {
   gap: 12px;
 }
 .shareHero {
-  display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  text-decoration: none;
   background: #ffffffd9;
   border: 1px solid #fff;
   color: #5133a1;
@@ -2428,4 +2432,172 @@ dialog:has(.flowProgress) > .row button {
 }
 .sharePage > .sectionForm {
   min-width: 0;
+}
+
+.freeNote {
+  font-size: 13px;
+  font-weight: 650;
+  margin-top: 12px;
+  color: #504076;
+}
+.membership {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.membership a {
+  color: var(--purple);
+  font-size: 14px;
+}
+.founder {
+  display: inline-flex;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #eee7ff;
+  color: #5832b0;
+  font-weight: 750;
+  margin-right: 6px;
+}
+.insights {
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: 18px;
+}
+.insights h1 {
+  font-size: clamp(28px, 4vw, 40px);
+  margin: 4px 0;
+}
+.insights h2 {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  margin-bottom: 10px;
+}
+.insights .topline,
+.insights .metric {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.insights .metric {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.insights select,
+.insights button {
+  font: inherit;
+  padding: 9px 13px;
+  border: 1px solid #dcd7e7;
+  background: white;
+  border-radius: 10px;
+  color: #5235af;
+}
+.insights small {
+  white-space: normal;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  color: #625976;
+  line-height: 1.55;
+  display: block;
+  font-size: 13px;
+}
+.insights .stats,
+.insights .pairing {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.insights .pairing {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.insights .pane {
+  border-radius: 16px;
+  padding: 22px;
+  border: 1px solid #e6e1f2;
+  background: #fff;
+  min-width: 0;
+}
+.insights .value {
+  display: block;
+  font-size: clamp(22px, 2.4vw, 34px);
+  letter-spacing: -1px;
+  margin: 5px 0;
+}
+.insights .highlight {
+  background: linear-gradient(110deg, #ede7ff, #f6f2ff);
+}
+.insights .track {
+  height: 7px;
+  background: #eeeaf6;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.insights .track div {
+  height: 100%;
+  background: #7452e4;
+  border-radius: 5px;
+}
+.insights .days {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 90px;
+  margin: 18px 0 6px;
+}
+.insights .days div {
+  flex: 1;
+  background: #7452e4;
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+.insights .days div:hover {
+  background: #289477;
+}
+.insights table {
+  width: 100%;
+  font-size: 14px;
+  text-align: right;
+  border-collapse: collapse;
+}
+.insights th,
+.insights td {
+  padding: 10px 4px;
+  border-bottom: 1px solid #eeeaf6;
+}
+.insights th:first-child,
+.insights td:first-child {
+  text-align: left;
+}
+.insights .tableScroll {
+  overflow: auto;
+}
+.insights summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+@media (max-width: 850px) {
+  .insights .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .insights .pairing {
+    grid-template-columns: 1fr;
+  }
+  .insights .pane {
+    padding: 15px;
+  }
+  .insights .stats {
+    gap: 10px;
+  }
+  .freeNote {
+    max-width: 250px;
+  }
 }

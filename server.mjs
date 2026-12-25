@@ -5,6 +5,7 @@ import {
   emailEnabled,
   googleId,
 } from "./signin.mjs";
+import { commercial } from "./commercial.mjs";
 import { homePreview, isHome } from "./public/preview.mjs";
 import { creations, ready } from "./creations.mjs";
 import { sources } from "./source.mjs";
@@ -59,9 +60,13 @@ CREATE TABLE IF NOT EXISTS comments(id TEXT, owner TEXT, data TEXT);`);
 const sql = (q, ...a) => db.prepare(q).all(...a);
 const run = (q, ...a) => db.prepare(q).run(...a);
 const social = community(db, sql, run);
+const access = commercial(db);
+social.access = access;
 const member = accounts(db),
   challengesFor = challenges();
 function save(key, owner, row, data, demoChanged = false) {
+  if (data.remix && !access.allowed(owner, "remix")) throw Error();
+  if (!row) access.launch(key, owner, data);
   creation.saved(key, owner, row ? JSON.parse(row.data) : null, data);
   social.update(
     key,
@@ -85,17 +90,19 @@ async function summary({ id, owner, client, send, structured = false }) {
   ).map((c) => JSON.parse(c.data));
   if (!messages.length) return send({ error: "No feedback yet." }, 422);
   if (
-    origin &&
-    (limited("ai-owner:" + owner, 5, 3600000) ||
-      limited("ai-client:" + client, 10, 3600000) ||
-      limited("ai-all", 50, 86400000))
+    !access.reserve(
+      "summary",
+      owner,
+      origin && limited("ai-client:" + client, 10, 3600000),
+    )
   )
     return send(
       { error: "Summary limit reached. Please try again later." },
       429,
     );
   try {
-    const text = await summarize(messages);
+    const text = await summarize(messages, (u) => access.tokens(owner, u));
+    access.success("summary", owner);
     if (!structured) return send({ text });
     const items = text
       .split(/\n+/)
@@ -336,7 +343,12 @@ export const server = createServer(async (req, res) => {
       });
       return res.end(demo.html);
     }
-    if (path != "/api" && path != "/session" && !path.startsWith("/auth/")) {
+    if (
+      path != "/api" &&
+      path != "/api/admin" &&
+      path != "/session" &&
+      !path.startsWith("/auth/")
+    ) {
       let file =
         path === "/privacy"
           ? "public/privacy.html"
@@ -349,6 +361,7 @@ export const server = createServer(async (req, res) => {
                   "/agents",
                   "/share",
                   "/my-projects",
+                  "/admin",
                   "/saved",
                 ].includes(path) ||
                 path == "/"
@@ -411,8 +424,21 @@ export const server = createServer(async (req, res) => {
       url.searchParams.has("community")
     )
       return send(social.state(owner, url.searchParams.get("community")));
-    if (path === "/session")
+    if (path === "/api/admin") {
+      if (
+        req.method !== "GET" ||
+        !session ||
+        !access.membership(session.owner).admin
+      )
+        return send({ error: "Administrator access required." }, 403);
+      return send(access.dashboard(Number(url.searchParams.get("days") || 30)));
+    }
+    if (path === "/session") {
+      if (session && !limited("active:" + owner, 1, 600000))
+        access.track("active", owner);
       return send({
+        earlyAccess: access.early,
+        membership: session ? access.membership(owner) : undefined,
         login: session?.login,
         email: emailEnabled,
         google: !!googleId && (!origin || origin === base),
@@ -420,6 +446,7 @@ export const server = createServer(async (req, res) => {
         hosted: !!origin,
         ai,
       });
+    }
     if (path.startsWith("/auth/")) {
       if (session) return send({}, 403);
       if (limited("auth:" + client, 40))
@@ -451,9 +478,9 @@ export const server = createServer(async (req, res) => {
           return send({ error: "Enter a valid email address." }, 400);
         if (
           limited("mail-ip:" + client, 10, 3600000) ||
-          limited("mail-all", 100, 3600000) ||
           limited("mail-address:" + address, 4, 3600000) ||
-          limited("mail-wait:" + address, 1, 60000)
+          limited("mail-wait:" + address, 1, 60000) ||
+          !access.reserve("email", owner)
         )
           return send(
             {
@@ -463,6 +490,7 @@ export const server = createServer(async (req, res) => {
           );
         try {
           await challengesFor.request(key, base, address);
+          access.success("email", owner);
           return send({ ok: true });
         } catch {
           return send(
@@ -489,6 +517,7 @@ export const server = createServer(async (req, res) => {
           user.owner,
           user.login,
         );
+        access.register(user.owner);
         run(
           "UPDATE notices SET recipient=? WHERE recipient=?",
           user.owner,
@@ -615,13 +644,30 @@ export const server = createServer(async (req, res) => {
       if (s.length > n || (required && !s)) throw Error();
       return s;
     };
+    if (action === "activity") {
+      if (
+        req.headers.origin !== base ||
+        !["openShare", "goals", "details", "review", "testStarted"].includes(
+          body.event,
+        )
+      )
+        return send({}, 400);
+      if (!limited("activity:" + client, 50)) access.track(body.event, owner);
+      return send({ ok: true });
+    }
     if (origin) {
       const limit =
-        { capture: 4, publish: 8, testReport: 8, comment: 15, preview: 30 }[
-          action
-        ] || 40;
-      if (limited(client + ":" + action, limit) || limited("posts", 300))
+        {
+          capture: access.limits.capture[0],
+          publish: 8,
+          testReport: 8,
+          comment: 15,
+          preview: 30,
+        }[action] || 40;
+      if (limited(client + ":" + action, limit) || limited("posts", 300)) {
+        if (action === "capture") access.track("captureBlocked", owner);
         return send({ error: "Please wait a minute and try again." }, 429);
+      }
       if (
         action === "publish" &&
         (!body.url?.startsWith("https://") || body.demo)
@@ -699,9 +745,11 @@ export const server = createServer(async (req, res) => {
           503,
         );
       if (
-        origin &&
-        (limited("ideas:" + client, 5, 3600000) ||
-          limited("ideas-all", 40, 86400000))
+        !access.reserve(
+          "ideas",
+          owner,
+          origin && limited("ideas:" + client, access.limits.ideas[0], 3600000),
+        )
       )
         return send(
           {
@@ -712,7 +760,11 @@ export const server = createServer(async (req, res) => {
         );
       captures.delete(id);
       try {
-        return send(await analyzeProject(entry.evidence));
+        const result = await analyzeProject(entry.evidence, (u) =>
+          access.tokens(owner, u),
+        );
+        access.success("ideas", owner);
+        return send(result);
       } catch {
         return send(
           {
@@ -724,8 +776,17 @@ export const server = createServer(async (req, res) => {
       }
     }
     if (action === "capture") {
+      if (!access.reserve("capture", owner))
+        return send(
+          {
+            error:
+              "Preview limit reached. Try again next minute or enter details manually.",
+          },
+          429,
+        );
       try {
         const { evidence, ...info } = await capture(field("url", 2048, true));
+        access.success("capture", owner);
         if (ai) {
           const now = Date.now();
           for (const [k, v] of captures)
@@ -858,7 +919,9 @@ export const server = createServer(async (req, res) => {
         };
         if (result.mode === "external" && !project.cover) {
           try {
+            if (!access.reserve("capture", owner)) return send(result);
             result.image = (await capture(project.url, landing)).cover;
+            access.success("capture", owner);
           } catch {
             return send(result);
           }
@@ -933,6 +996,7 @@ export const server = createServer(async (req, res) => {
           )
         )
           return false;
+        access.response(id, row.owner, owner, "reports");
         run(
           "insert into reports values(?,?,?,?)",
           report,
@@ -1018,6 +1082,8 @@ export const server = createServer(async (req, res) => {
           message: field("message", 1200, true),
         }),
       );
+      if (String(body.message).trim().length >= 20)
+        access.response(id, row.owner, owner, "comments");
       social.notify(
         row.owner,
         id,

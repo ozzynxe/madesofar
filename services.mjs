@@ -32,7 +32,12 @@ export function authorize(token, base) {
 export async function identify(token, params, base) {
   const redirect_uri = base + "/auth/callback";
   const record = pending.get(token);
-  if (!record || record.base !== base || record.state !== params.get("state") || !params.get("code"))
+  if (
+    !record ||
+    record.base !== base ||
+    record.state !== params.get("state") ||
+    !params.get("code")
+  )
     throw Error();
   pending.delete(token);
   const response = await fetch("https://github.com/login/oauth/access_token", {
@@ -57,7 +62,7 @@ export async function identify(token, params, base) {
   if (!user.ok || !Number.isSafeInteger(id) || !login) throw Error();
   return { owner: "github:" + id, login };
 }
-export async function summarize(messages) {
+export async function summarize(messages, meter = () => {}) {
   const r = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     signal: AbortSignal.timeout(25000),
@@ -77,7 +82,9 @@ export async function summarize(messages) {
     }),
   });
   if (!r.ok) throw Error();
-  const text = (await r.json()).output
+  const result = await r.json();
+  meter(result.usage);
+  const text = result.output
     .flatMap((o) => o.content || [])
     .filter((o) => o.type === "output_text")
     .map((o) => o.text)
@@ -87,7 +94,7 @@ export async function summarize(messages) {
 }
 
 // No tools or actions are available to the model. The response is editable copy.
-export async function analyzeProject(evidence) {
+export async function analyzeProject(evidence, meter = () => {}) {
   const string = { type: "string" };
   const record = (properties) => ({
     type: "object",
@@ -151,6 +158,7 @@ Suggest exactly three distinct public collaboration briefs. Give each a concrete
   });
   if (!result.ok) throw Error();
   const data = await result.json();
+  meter(data.usage);
   const ideas = JSON.parse(
     data.output
       .flatMap((o) => o.content || [])

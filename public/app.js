@@ -116,7 +116,7 @@ function profile() {
   );
   const ratings = p.rated ? Math.round((p.helpful * 100) / p.rated) + "%" : "—";
   main.innerHTML = `<div class="back">${btn("Explore", i("arrow-left") + "Explore")}${btn("copy", i("link") + "Copy profile link")}</div>
- <div class="profileHeader">${avatar(p)}<div><h1>${e(p.name)}</h1>${p.photo ? `<a href="https://github.com/${e(p.handle)}" target="_blank" rel="noreferrer">@${e(p.handle)} ↗</a>` : "@" + e(p.handle)}</div>
+ <div class="profileHeader">${avatar(p)}<div><h1>${e(p.name)}</h1>${p.founding ? '<span class="founder">Founding member</span>' : ""}${p.photo ? `<a href="https://github.com/${e(p.handle)}" target="_blank" rel="noreferrer">@${e(p.handle)} ↗</a>` : "@" + e(p.handle)}</div>
  ${p.mine ? btn("account", i("pencil") + "Edit profile", "soft") : btn("follow", p.following ? "Unfollow" : i("plus") + "Follow", p.following ? "soft" : "primary")}</div>
  <div class="bio">${e(p.bio)}${p.website ? `<a href="${e(p.website)}" target="_blank" rel="noreferrer">${i("link")} ${e(new URL(p.website).hostname)}</a>` : ""}</div>
  <div class="numbers">${[
@@ -286,6 +286,20 @@ function render() {
   $("nav .selected")?.setAttribute("aria-current", "page");
   active = list.find((p) => p.id === id());
   if (active) document.title = active.title + " · Made So Far";
+  if (location.pathname === "/admin") {
+    document.title = "Early access · Made So Far";
+    main.innerHTML = "<p>Loading dashboard…</p>";
+    if (!session.membership?.admin) {
+      main.innerHTML =
+        "<h2>Administrator access required</h2><p>Use your administrator account to open this page.</p>" +
+        (session.login ? "" : signIn());
+      return;
+    }
+    import("./admin.js").then(({ dashboard }) => {
+      if (location.pathname === "/admin") dashboard(main);
+    });
+    return;
+  }
   if (location.pathname === "/agents") {
     agentPage({ main, me: community.me, signIn, post, e, i, dialog });
     const login = main.querySelector('a[href="/signin"]');
@@ -309,7 +323,7 @@ function render() {
  <div class="visionLabel">${i("users-round")} A community for people building with AI</div>
  <h1>Show the world what<br>you’ve made so far.</h1>
  <p>Share a working app, get feedback and find collaborators. <br>Try apps and remix open projects with your AI agent.</p>
- <div class="heroActions">${btn("publish", i("plus") + "Share your app", "primary")}<a href="#creations" class="shareHero">Explore creations ${i("arrow-down")}</a></div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}${btn("agentShare", "Share through my agent", "tourLink agentShortcut")}</article>`
+ <div class="heroActions">${btn("publish", i("plus") + "Share your app", "primary")}<a href="#creations" class="shareHero">Explore creations ${i("arrow-down")}</a></div>${btn("tour", "How it works " + i("arrow-right"), "tourLink")}${btn("agentShare", "Share through my agent", "tourLink agentShortcut")}${session.earlyAccess ? '<div class="freeNote">Free during early access. No credit card required.</div>' : ""}</article>`
       : `<article><canvas></canvas><h1>${view}</h1>
  <p>${view === "Saved" ? "Your bookmarked projects." : "Manage your showcases and review feedback."}</p>
  ${search}</article>`) +
@@ -1123,7 +1137,7 @@ document.onclick = async (ev) => {
       const u = community.me;
       dialog(
         "Creator profile",
-        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
+        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
       );
       return;
     }

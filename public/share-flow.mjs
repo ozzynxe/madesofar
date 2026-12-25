@@ -393,7 +393,14 @@ export function shareFlow({
     suggest();
     if (el.testers) el.visibility.onchange();
   }
+  const seen = new Set();
   function go(n) {
+    if (!seen.has(n)) {
+      seen.add(n);
+      post("activity", {
+        event: ["openShare", "goals", "details", "review"][n],
+      }).catch(() => {});
+    }
     step = n;
     pages.forEach((v, j) => (v.hidden = n !== j));
     modal.querySelector("#modalHeading").textContent = headings[n];

@@ -17,6 +17,7 @@ test("capture rejects private and non-HTTPS destinations", async () => {
 test("unlisted sharing, owner-only summary and account migration", async (t) => {
   Object.assign(process.env, {
     PORT: "31769",
+    ADMIN_OWNERS: "github:42",
     DB: ":memory:",
     GITHUB_CLIENT_ID: "test",
     GITHUB_CLIENT_SECRET: "fixture",
@@ -114,6 +115,12 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
   );
   assert.equal((await project(guest)).mine, false);
   assert.equal((await project(user)).mine, true);
+  assert.equal((await request("/api/admin", guest)).status, 403);
+  const adminSession = await (await request("/session", user)).json();
+  assert.equal(adminSession.membership.admin, true);
+  assert.equal(adminSession.membership.plan, "free");
+  assert.equal(adminSession.membership.founding, true);
+  assert.equal((await request("/api/admin?days=999", user)).status, 400);
   assert.deepEqual(
     await (await request("/api", user, { action: "summary", id })).json(),
     { text: "Fix timer" },
@@ -172,6 +179,11 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
             new URL(login.headers.get("location")).searchParams.get("state"),
           b,
         ),
+      );
+      assert.equal((await request("/api/admin", tester)).status, 403);
+      assert.equal(
+        (await request("/api/admin", tester, { admin: true })).status,
+        403,
       );
       await t.test(
         "agent permissions, owner isolation, retries and refunds",
@@ -821,7 +833,17 @@ test("unlisted sharing, owner-only summary and account migration", async (t) => 
       assert.equal(board.tasks[0].criteria, body.opportunity.criteria);
     },
   );
+  const stats = await (await request("/api/admin?days=30", user)).json();
+  assert.ok(stats.totals.agentCalls > 0);
+  assert.ok(stats.totals.summary > 0);
+  assert.ok(stats.totals.slots > 0);
+  assert.ok(stats.totals.accepted > 0);
+  assert.ok(stats.totals.reports > 0);
+  assert.ok(stats.cohort.responded > 0);
+  assert.ok(!JSON.stringify(stats).includes("private note"));
+  assert.ok(!JSON.stringify(stats).includes("github:42"));
   await request("/api", user, { action: "logout" });
+  assert.equal((await request("/api/admin", user)).status, 403);
   assert.equal((await project(user)).mine, false);
 });
 
@@ -952,8 +974,14 @@ test("only the exact homepage gets the first-party preview", () => {
 });
 
 test("capture fills blanks and respects the latest title and description", () => {
-  const fields = { title: { value: "Made So Far" }, description: { value: "" } };
-  fillMetadata(fields, { title: "Explore · Made So Far", description: "First" });
+  const fields = {
+    title: { value: "Made So Far" },
+    description: { value: "" },
+  };
+  fillMetadata(fields, {
+    title: "Explore · Made So Far",
+    description: "First",
+  });
   assert.equal(fields.title.value, "Made So Far");
   assert.equal(fields.description.value, "First");
   fields.title.value = "";
@@ -1019,7 +1047,8 @@ test("discover only marked demos which permit this origin, after redirects", asy
   assert.equal(blocked.policy, "X-Frame-Options");
   assert.equal(blocked.demo, candidate);
   const legacy = await diagnose(root, base, true, async (url) => ({
-    url, file: { headers: { "viberepo-demo": "1" } },
+    url,
+    file: { headers: { "viberepo-demo": "1" } },
   }));
   assert.equal(legacy.demo, root + "/demo/viberepo");
   assert.ok((await diagnose(candidate, base, false, load)).allowed);
@@ -1105,7 +1134,11 @@ test("local resume keeps attribution but never auto-publishes, spends or confirm
 });
 test("AI project suggestions use a bounded schema and fail cleanly on malformed responses", async (t) => {
   const { analyzeProject } = await import("./services.mjs");
-  const evidence={visibleText:"public",description:"invented",title:"Example"};
+  const evidence = {
+    visibleText: "public",
+    description: "invented",
+    title: "Example",
+  };
   const brief = {
     title: "Clarify setup",
     role: "Designer",
@@ -1137,7 +1170,7 @@ test("AI project suggestions use a bounded schema and fail cleanly on malformed 
   assert.equal(ideas.briefs[0].jobTitle, brief.title);
   assert.equal(ideas.questions[0], "Find “public”. What looks confusing?");
   assert.doesNotMatch(ideas.questions.join(" "), /invented|upload|password/);
-  assert.match(ideas.questions[1],/^Read the public page/);
+  assert.match(ideas.questions[1], /^Read the public page/);
   data = {};
   await assert.rejects(analyzeProject(evidence));
 });
@@ -1146,7 +1179,15 @@ test("GitHub return URLs stay bound to the initiating site", async () => {
   const { authorize, identify } = await import("./services.mjs");
   const base = "https://madesofar.com";
   const request = new URL(authorize("site-check", base));
-  assert.equal(request.searchParams.get("redirect_uri"), base + "/auth/callback");
-  const callback = new URLSearchParams({ state: request.searchParams.get("state"), code: "example" });
-  await assert.rejects(identify("site-check", callback, "https://other.example"));
+  assert.equal(
+    request.searchParams.get("redirect_uri"),
+    base + "/auth/callback",
+  );
+  const callback = new URLSearchParams({
+    state: request.searchParams.get("state"),
+    code: "example",
+  });
+  await assert.rejects(
+    identify("site-check", callback, "https://other.example"),
+  );
 });

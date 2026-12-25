@@ -112,6 +112,8 @@ export function collaboration({ db, sql, run, social }) {
       throw Object.assign(Error(message), { collaborationError: status });
     };
     if (!actor || !handle(actor)) fail("Sign in to collaborate.", 401);
+    if (!social.access.allowed(actor, "collaboration"))
+      fail("Collaboration unavailable.", 403);
     const p = project(id);
     if (!p) fail("Choose a public project with a signed-in creator.", 404);
     const mine = actor === p.owner,
@@ -142,6 +144,11 @@ export function collaboration({ db, sql, run, social }) {
         id,
         json,
       );
+      if (op === "create") social.access.track("briefs", actor);
+      if (op === "apply") social.access.track("applications", actor);
+      if (op === "submit") social.access.track("submissions", actor);
+      if (op === "review" && body.decision === "accepted")
+        social.access.response(id, p.owner, t.assignee, "accepted");
       return { ok: true, ...extra };
     };
     if (!["apply", "withdraw", "submit"].includes(op) && !mine) deny();

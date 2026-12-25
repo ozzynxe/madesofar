@@ -45,6 +45,9 @@ export function community(db, sql, run) {
       name: name || person.handle,
       bio,
       website,
+      founding:
+        one("SELECT founding FROM memberships WHERE owner=?", owner)
+          ?.founding === 1,
       photo: owner.startsWith("github:") ? owner.slice(7) : null,
       mine: viewer === owner,
       following: !!one(
@@ -142,6 +145,8 @@ export function community(db, sql, run) {
     return true;
   }
   function reserve(owner, id, n) {
+    if (!api.access.allowed(owner, "exchange")) throw Error();
+    api.access.track("slots", owner, n);
     run("UPDATE creators SET credits=credits-? WHERE owner=?", n, owner);
     run(
       "INSERT INTO requests VALUES(?,?) ON CONFLICT(id) DO UPDATE SET slots=slots+excluded.slots",
@@ -270,7 +275,7 @@ export function community(db, sql, run) {
     run("DELETE FROM reviews WHERE id=?", id);
     run("DELETE FROM testUpdates WHERE id=?", id);
   }
-  return {
+  const api = {
     atomic,
     reserve,
     account,
@@ -283,4 +288,5 @@ export function community(db, sql, run) {
     action,
     remove,
   };
+  return api;
 }

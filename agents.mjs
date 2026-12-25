@@ -129,6 +129,8 @@ export function agents({
     if (!key) return send({ error: "Invalid or expired key." }, 401);
     const { owner } = key,
       permissions = JSON.parse(key.permissions);
+    if (!social.access.allowed(owner, "agents")) return send({}, 403);
+    social.access.track("agentCalls", owner);
     if (path === "/api/v1/repositories/inspect" && method === "POST") {
       if (!permissions.includes("projects:write"))
         return send({ error: "Requires projects:write" }, 403);
@@ -334,6 +336,7 @@ export function agents({
     const projectId = id || randomUUID();
     return commit(() => {
       save(projectId, owner, row, project);
+      if (!row) social.access.track("agentPublished", owner);
       return {
         id: projectId,
         showcase: base + "/p/" + projectId,
