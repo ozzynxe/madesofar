@@ -181,9 +181,7 @@ export function shareFlow({
   const selected = (key) => controls.some((c) => c.value === key && c.checked);
   const selectedKeys = () =>
     controls.filter((c) => c.checked).map((c) => c.value);
-  const initial = p.goals
-    ? p.goals.split(",")
-    : [p.question ? "feedback" : "showcase"];
+  const initial = p.goals ? p.goals.split(",") : ["feedback"];
   for (const c of controls) c.checked = initial.includes(c.value);
   const memberOnly = () => publicOnly() || !!p.from;
   const publicOnly = () =>
@@ -371,6 +369,7 @@ export function shareFlow({
       testers.hidden = testerNote.hidden = !selected("testers");
       if (testers.hidden) el.testers.value = "0";
     }
+    visibility.hidden = !publicOnly() && !el.repository.value && !source.open;
     refreshVisibility();
     hint.textContent =
       "Choose Public to enable your selected goals. Your project will appear in Explore.";
@@ -502,10 +501,12 @@ export function shareFlow({
       return showError(
         "Check a public repository with an open-source license and confirm the invitation to remix.",
       );
-    if (el.remixable?.checked && el.visibility.value !== "public")
+    if (el.remixable?.checked && el.visibility.value !== "public") {
+      visibility.hidden = false;
       return showError(
         "Choose Public to invite remixes, or uncheck the invitation.",
       );
+    }
     if (p.curationId && !el.confirmed) {
       options.open = source.open = true;
       await source.querySelector(".checkRepo").onclick();
@@ -527,7 +528,6 @@ export function shareFlow({
       return showError(err.message);
     }
     const rows = [
-      ["Visibility", el.visibility.selectedOptions[0].textContent],
       [
         "Creator",
         session.login ? "@" + session.login : el.name.value || "Guest",
@@ -595,11 +595,35 @@ export function shareFlow({
       ["HTML demo", el.demoFile.files[0]?.name],
     ];
     review.innerHTML = `<article class="shareCard">${getCover() ? '<img alt="Project cover" src="' + e(getCover()) + '">' : ""}<h3>${e(el.title.value)}</h3><small>${e(el.url.value)}</small><p>${e(el.description.value)}</p>${questionNote({ question: el.question.value }, e, i)}</article>
+      <fieldset class="listingChoice">
+       <legend>List this project on the noticeboard?</legend>
+       <label><input type="radio" name="listingChoice" value="unlisted"><span>No, share by link only<small>Anyone with the link can open it. It won’t appear on the noticeboard.</small></span></label>
+       <label><input type="radio" name="listingChoice" value="public"><span>Yes, list it publicly<small>Anyone can find it on the noticeboard. Shared links can show the title, description and cover.</small></span></label>
+       ${publicOnly() || el.remixable?.checked ? "<aside>Your selected options require a public listing. Go back to change them.</aside>" : ""}
+      </fieldset>
       <dl>${rows
         .filter(([, v]) => v)
         .map(([k, v]) => `<dt>${k}</dt><dd>${e(v)}</dd>`)
         .join("")}</dl>
-      <aside>${el.visibility.value === "public" ? "Anyone can discover this project." : "Anyone with the link can view this project."} ${!session.login ? "Keep this browser to manage your project." : ""}</aside>`;
+      ${!session.login ? "<aside>Keep this browser to manage your project.</aside>" : ""}`;
+    const choice = review.querySelector(".listingChoice");
+    const needsListing = publicOnly() || !!el.remixable?.checked;
+    for (const input of choice.querySelectorAll("input")) {
+      input.checked = input.value === el.visibility.value;
+      input.disabled = needsListing && input.value === "unlisted";
+      input.onchange = () => {
+        el.visibility.value = input.value;
+        el.visibility.dispatchEvent(new Event("change"));
+        updateSubmit();
+      };
+    }
+    function updateSubmit() {
+      submit.textContent =
+        el.visibility.value === "public"
+          ? "Publish publicly"
+          : "Create unlisted link";
+    }
+    updateSubmit();
     f.saveDraft();
     go(3);
   }

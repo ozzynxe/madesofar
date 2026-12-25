@@ -494,6 +494,16 @@ function grid() {
         ? scores.get(b.id) - scores.get(a.id)
         : 0) || score(b) - score(a),
   );
+  // Surface one accessible starting point without reordering searches or manual sorts.
+  if (
+    view === "Explore" &&
+    feed === "Trending" &&
+    sort === "Default" &&
+    !query.trim()
+  ) {
+    const first = rows.findIndex((p) => p.demoInfo?.access === "guest");
+    if (first > 0) rows.unshift(...rows.splice(first, 1));
+  }
   $(".grid").innerHTML =
     rows.map(cardHTML).join("") ||
     `<div class="empty"><h2>${query || kind || category !== categories[0] ? "No matching projects" : view === "Explore" && ["Open source", "Remixable"].includes(feed) ? "No " + feed.toLowerCase() + " creations yet" : view === "Saved" ? "No saved projects yet" : view === "Explore" && feed === "Collaborate" ? "No open opportunities yet" : view === "Explore" && feed === "Following" ? "Follow a creator to see their projects here" : view === "Explore" && feed === "Needs testers" ? "No open test requests yet" : view === "Explore" && feed === "Recently improved" ? "No updates yet" : "No projects yet"}</h2>${view === "My projects" ? btn("publish", "Share project", "primary") : btn("Explore", "Explore all projects", "primary")}</div>`;
@@ -773,7 +783,7 @@ function editor(p = {}) {
  <aside>One HTML file with inline CSS and scripts, up to 400 KB. Use sample data only. Anyone with the link can read the file. External resources and API requests are blocked by the demo policy.</aside>
  <input type="file" id="demoFile" aria-label="HTML demo" accept=".html,.htm">
  ${p.demo ? '<label class="remove"><input type="checkbox" name="removeDemo"> Remove current demo</label>' : ""}</details>
- <label>Visibility<select name="visibility" aria-label="Visibility"><option value="public">Public · Listed in Explore</option><option value="unlisted" ${p.visibility === "unlisted" ? "selected" : ""}>Unlisted · Anyone with the link</option></select></label>
+ <label>Visibility<select name="visibility" aria-label="Visibility"><option value="unlisted">Unlisted · Link only</option><option value="public" ${p.id && p.visibility === "public" ? "selected" : ""}>Public · Listed on the noticeboard</option></select></label>
  ${
    !p.id && community.credits
      ? '<label>Request testers<select name="testers" aria-label="Request testers"><option value="0">No request</option>' +

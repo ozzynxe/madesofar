@@ -355,6 +355,7 @@ export function draftTools({
           "remixable",
           "testers",
           "visibility",
+          "listingChoice",
           "component",
         ].includes(c.name)
       )

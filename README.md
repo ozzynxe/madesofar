@@ -4,12 +4,12 @@
 
 ## Run your own copy
 
-Use Node 22.21 or newer. The local demo includes sample projects and works without API keys. Desktop Chrome is optional for generating screenshots.
+Use Node 22.21 or newer. The local site starts empty and works without API keys. Run `node prototype/start.mjs` for the separate design lab with sample projects. Desktop Chrome is optional for generating screenshots.
 
     npm ci
     npm start
 
-Open http://127.0.0.1:3000. Use the same browser and hostname to retain local ownership. Back up vibe.sqlite before moving the app. Tests use an in-memory database on port 31769 and simulate external providers.
+Open http://127.0.0.1:3000. Use the same browser and hostname to retain local ownership. Back up vibe.sqlite before moving the app. Server tests use in-memory databases and simulate external providers. Run `npm run test:browser` with Chrome or Playwright Chromium installed to check sample links, feedback and sharing in an isolated temporary database.
 
     npm test
     npm run share -- https://example.com --goals feedback,collaborate --question 'Is the first step clear?' --print
@@ -24,7 +24,7 @@ Open /signin. Providers appear when configured. Guests can still share ordinary 
 
 ## Publishing
 
-Open /share and enter the deployed URL. Choose feedback, testers, collaborators, remixes or a showcase. Generate a cover or enter details manually. Review the project before publishing. The default is unlisted and spends no credits. Guests can share for feedback from the same browser.
+Open /share and enter the deployed URL. Choose feedback, testers, collaborators, remixes or a showcase. Generate a cover or enter details manually. Review the project before publishing. Get feedback is selected by default. Choose whether to list the project on the noticeboard at review. Unlisted links spend no credits and show a generic preview. Anyone with the link can open the project. Public previews include the title, description and available cover. Guests can share for feedback from the same browser.
 
 Requesting testers, opening a collaboration opportunity and inviting remixes require a signed-in creator and a public listing. Review the proposed task, success criteria, credit count and source permissions. New collaboration briefs and tester reservations are saved in the same transaction as the listing. Existing projects still use their Collaboration and Exchange controls.
 

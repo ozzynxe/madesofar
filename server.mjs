@@ -148,6 +148,45 @@ const agent = agents({
   save,
   summary,
 });
+// A shared link must give crawlers the same public preview regardless of cookies.
+const publicProject = db.prepare(
+  "SELECT data FROM projects WHERE id=? AND json_extract(data,'$.visibility')='public'",
+);
+const escapeMeta = (value) =>
+  String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const jpegPrefix = "data:image/jpeg;base64,";
+function projectHead(project, url) {
+  const title = escapeMeta(project.title);
+  const description = escapeMeta(
+    project.description ||
+      project.question ||
+      "Try this project on Made So Far.",
+  );
+  const image = project.cover?.startsWith(jpegPrefix) ? url + "/cover.jpg" : "";
+  return `<title>${title} · Made So Far</title>
+    <meta name="description" content="${description}">
+    <link rel="canonical" href="${url}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Made So Far">
+    <meta property="og:url" content="${url}">
+    <meta property="og:title" content="${title}">
+    <meta property="og:description" content="${description}">
+    <meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">
+    <meta name="twitter:title" content="${title}">
+    <meta name="twitter:description" content="${description}">
+    ${
+      image
+        ? `<meta property="og:image" content="${image}">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta name="twitter:image" content="${image}">`
+        : ""
+    }`;
+}
 const types = {
   md: "text/plain; charset=utf-8",
   html: "text/html",
@@ -235,6 +274,29 @@ export const server = createServer(async (req, res) => {
       path != "/session" &&
       !path.startsWith("/auth/")
     ) {
+      const projectLink = path.match(
+        /^\/p\/([a-z0-9-]{1,64})(\/cover\.jpg)?\/?$/,
+      );
+      const projectData =
+        projectLink && publicProject.get(projectLink[1])?.data;
+      const project = projectData && JSON.parse(projectData);
+      if (path.startsWith("/p/")) {
+        res.setHeader("Cache-Control", "no-store");
+        if (!project) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      }
+      if (projectLink?.[2]) {
+        if (!project?.cover?.startsWith(jpegPrefix)) return send({}, 404);
+        const bytes = Buffer.from(
+          project.cover.slice(jpegPrefix.length),
+          "base64",
+        );
+        res.writeHead(200, {
+          "Content-Type": "image/jpeg",
+          "Content-Length": bytes.length,
+          "X-Content-Type-Options": "nosniff",
+        });
+        return res.end(bytes);
+      }
       let file =
         path === "/privacy"
           ? "public/privacy.html"
@@ -262,7 +324,15 @@ export const server = createServer(async (req, res) => {
         file = "node_modules/lucide-static" + path;
       const mime = types[file.split(".").pop()];
       if (!mime) return send({}, 404);
-      const data = await readFile(file);
+      let data = await readFile(file);
+      if (project) {
+        const canonical = (origin || base) + "/p/" + projectLink[1];
+        data = data
+          .toString()
+          .replace(/<!-- preview:start -->[\s\S]*?<!-- preview:end -->/, () =>
+            projectHead(project, canonical),
+          );
+      }
       const signPage = file === "public/signin.html";
       if (signPage)
         res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");

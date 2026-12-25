@@ -44,11 +44,17 @@ export function note(p, e, i) {
     : "";
 }
 export function card(p, { e, i, preview, byline, save }) {
+  const access =
+    p.sample || p.demoInfo?.access === "guest"
+      ? "No signup"
+      : p.demoInfo?.access === "account"
+        ? "Account needed"
+        : "Access unspecified";
   const maker = p.sample
     ? `<span class="avatar">${e(p.name[0])}</span>${e(p.name)} · Sample`
     : byline(p);
   return `<div class="card poster" data-id="${e(p.id)}">
-    <div class="preview">${preview(p)}</div>
+    <div class="preview">${preview(p)}<span class="accessTag">${i(access === "No signup" ? "door-open" : access === "Account needed" ? "lock-keyhole" : "circle-help")}${access}</span></div>
     <div class="paperBody">
       <div class="row"><a data-a="open" href="/p/${e(p.id)}">${e(p.title)}</a>${save(p)}</div>
       <div class="row by">${maker}<span class="kindLabel">${e(p.category)}</span></div>

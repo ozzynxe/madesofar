@@ -831,3 +831,68 @@ footer .accessInfo {
 .curation .queue span {
   min-width: 0;
 }
+.poster .accessTag {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #fffefa;
+  padding: 5px 9px;
+  border: 1px solid var(--ink);
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.accessTag i {
+  width: 14px;
+  height: 14px;
+}
+.listingChoice {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.listingChoice legend {
+  padding: 0 0 8px;
+  font-size: 17px;
+  font-weight: 800;
+}
+.listingChoice label {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: start;
+  gap: 10px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 7px;
+  font-size: 15px;
+}
+.listingChoice label:has(:checked) {
+  background: #edf1ff;
+  border-color: var(--purple);
+}
+.listingChoice label:has(:disabled) {
+  opacity: 0.62;
+  cursor: default;
+}
+.listingChoice input {
+  margin: 2px 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--purple);
+}
+.listingChoice small {
+  display: block;
+  color: #444641;
+  font-weight: 450;
+  font-size: 13px;
+  white-space: normal;
+  padding: 0;
+  background: none;
+  margin-top: 3px;
+}
