@@ -19,9 +19,14 @@ const runner = `<svg class="runner" aria-hidden="true" viewBox="0 0 375 175" fil
 export function mast(view) {
   if (view === "Exchange")
     return `<section class="mast exchangeMast"><div><h1>Feedback exchange</h1><p>Try a project and send a private report. Earn a credit when the creator marks it helpful.</p></div>${runner}</section>`;
-  const explore = view === "Explore";
-  return `<section class="mast"><div><h1>${explore ? "The noticeboard" : view}</h1>
- <p>${explore ? "Try work in progress, leave feedback, or build something together." : view === "Saved" ? "Projects you’ve bookmarked." : "Your creations and collaborations."}</p>${explore ? '<button class="howLink" data-a="tour">How it works →</button>' : ""}</div>${explore ? runner : ""}</section>`;
+  if (view === "Explore")
+    return `<section class="mast welcome"><div>
+  <h1>Show what you’ve <span>made so far.</span></h1>
+  <p>Let people try your app, share feedback and help you build what comes next. Turn their feedback into a plan for your coding agent.</p>
+  <div class="welcomeActions"><button class="primary" data-a="publish">Share your app</button><button class="browseBoard" data-a="exploreProjects">Explore projects ↓</button><button class="howLink" data-a="tour">How it works →</button></div>
+  <small>Free during early access. No GitHub account required.</small></div>${runner}</section>`;
+  return `<section class="mast"><div><h1>${view}</h1>
+ <p>${view === "Saved" ? "Projects you’ve bookmarked." : "Open a project you own to see visits, review feedback and post updates."}</p></div></section>`;
 }
 export const mainFeeds = [
   "Trending",
@@ -72,7 +77,7 @@ export function card(p, { e, i, preview, byline, save }) {
     </div></div>`;
 }
 function btnOpen(p, i) {
-  return `<button data-a="open">${p.sample ? "Try it" : "View project"} ${i("arrow-up-right")}</button>`;
+  return `<button data-a="open">${p.sample ? "Try it" : p.mine ? "View dashboard" : "View project"} ${i("arrow-up-right")}</button>`;
 }
 
 // A first-party cover avoids showing a screenshot of the board inside itself.

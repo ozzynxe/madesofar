@@ -249,6 +249,134 @@ try {
       name,
     );
   metrics.close();
+  // Only the owner sees project analytics and controls.
+  const call = async (ctx, action, params = {}) =>
+    ctx.request.post(base + "/api", {
+      headers: { origin: base },
+      data: { action, id, ...params },
+    });
+  const guest = await browser.newPage({
+    viewport: { width: 375, height: 790 },
+  });
+  guest.setDefaultTimeout(4500);
+  guest.on("pageerror", (err) => errors.push(err.message));
+  for (const action of ["dashboard", "projectUpdate", "feedbackState"])
+    assert.equal((await call(guest, action, { message: "No" })).status(), 403);
+  const desk = await (await call(page, "dashboard")).json();
+  assert.equal(desk.stats.visits, 1);
+  assert.equal(desk.stats.opens, 1);
+  assert.equal(desk.stats.total, 2);
+  assert.equal(desk.stats.addressed, 0);
+  assert.ok(desk.comments[0].reference);
+  assert.equal(
+    (
+      await call(page, "feedbackState", {
+        reference: desk.reports[0].reference,
+        kind: "report",
+        thank: true,
+      })
+    ).status(),
+    400,
+  );
+  const other = await save({
+    title: "Another project",
+    visibility: "unlisted",
+  });
+  assert.equal(
+    (
+      await call(page, "feedbackState", {
+        id: other,
+        reference: desk.comments[0].reference,
+        kind: "comment",
+        addressed: true,
+      })
+    ).status(),
+    404,
+  );
+  await visit("/p/" + id);
+  await click("#creatorDesk .invite");
+  const invitation = el(".studioForm textarea");
+  assert.ok((await invitation.inputValue()).includes(base + "/p/" + id));
+  await invitation.fill("Edited personal invitation");
+  for (const key of ["LinkedIn", "X"]) {
+    await click('[data-template="' + key + '"]');
+    assert.ok((await invitation.inputValue()).includes(base + "/p/" + id));
+  }
+  await click('[data-template="Personal"]');
+  assert.equal(await invitation.inputValue(), "Edited personal invitation");
+  const close = () => click('dialog [data-a="close"]');
+  await close();
+  await click(".toAgent");
+  await click(".prepareBrief");
+  const brief = el("textarea[aria-label='Agent brief']");
+  assert.match(await brief.inputValue(), /Easy/);
+  assert.doesNotMatch(await brief.inputValue(), /Private observations/);
+  await click(".reselect");
+  await click(".deskItem input:not(:checked)");
+  await click(".prepareBrief");
+  assert.match(await brief.inputValue(), /Private observations/);
+  assert.doesNotMatch(await brief.inputValue(), /Anonymous|Guest|data:image/);
+  await close();
+  await click(".reviewDesk");
+  await click(".deskItem:first-child .resolve");
+  await el(".deskItem:first-child .resolve")
+    .filter({ hasText: "Reopen" })
+    .waitFor();
+  await click(".thanks");
+  await el(".comment .thanked").waitFor();
+  await click(".deskItem:last-child .resolve");
+  await el(".deskItem:last-child .resolve")
+    .filter({ hasText: "Reopen" })
+    .waitFor();
+  await close();
+  await click(".addUpdate");
+  await el(".studioForm textarea").fill("Fixed <b>calendar</b> & navigation");
+  await click(".publishUpdate");
+  await el(".changeNote").first().waitFor();
+  await guest.goto(base + "/p/" + id);
+  await guest.locator(".changeNote").waitFor();
+  assert.equal(
+    await guest.locator(".changeNote p").innerText(),
+    "Fixed <b>calendar</b> & navigation",
+  );
+  assert.equal(await guest.locator(".comment .resolved").count(), 1);
+  assert.equal(await guest.locator(".comment .thanked").count(), 1);
+  assert.equal(
+    await guest.locator("#creatorDesk,.editEntry,.reports").count(),
+    0,
+  );
+  assert.doesNotMatch(
+    await guest.locator("body").innerText(),
+    /Private observations/,
+  );
+  assert.equal(
+    (await (await call(page, "dashboard")).json()).stats.addressed,
+    2,
+  );
+  await click(".editEntry");
+  await el(".studioForm textarea").fill("Updated timeline entry");
+  await click(".publishUpdate");
+  await el(".changeNote")
+    .filter({ hasText: "Updated timeline entry" })
+    .waitFor();
+  await click(".editEntry");
+  page.once("dialog", (d) => d.accept());
+  await click(".removeUpdate");
+  await el(".changeNote").waitFor({ state: "detached" });
+  await click(".reviewDesk");
+  await click(".deskItem:first-child .resolve");
+  await el(".deskItem:first-child .resolve")
+    .filter({ hasText: "Mark addressed" })
+    .waitFor();
+  await close();
+  await guest.close();
+  await visit("/");
+  await click(".browseBoard");
+  assert.equal(await el("#creations:focus").count(), 1);
+  await click(".welcome .primary");
+  await el("#editor [name=url]").waitFor();
+  await close();
+
   await visit("/exchange");
   await el(".mast .runner").waitFor();
   await click(".exchangeAccount [data-a=tour]");
@@ -260,7 +388,7 @@ try {
   assert.ok(await el(".goalList input[value=collaborate]").isChecked());
   assert.deepEqual(errors, []);
   console.log(
-    "Passed all six sample routes, access, feedback, sharing, visibility, saved and agent goals, mobile launch, private and public submissions, follow-up metrics, Exchange and collaboration.",
+    "Passed all six sample routes, access, feedback, sharing, visibility, saved and agent goals, mobile launch, private and public submissions, follow-up metrics, Exchange, collaboration, creator dashboard, sharing, brief privacy, resolution, recognition and updates.",
   );
 } finally {
   await browser?.close();

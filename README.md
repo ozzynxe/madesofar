@@ -34,6 +34,15 @@ Category, question and brief suggestions start with local rules and editable tem
 
 Share project accepts a URL. Generate preview visits a public HTTPS page using Chrome, extracts its title and description or visible text, and takes a screenshot. Network restrictions, login screens, dynamic content or bot checks can interfere. Review the draft and use a manual cover if needed. Avoid sensitive URLs and material. Published links only work on this machine while the server is local.
 
+## Creator dashboard
+
+Open My projects and select a project you own. Guest owners need their original browser. Visits and app opens are repeatable actions over 30 UTC days, excluding the creator. Feedback counts and project updates cover the full history. Traffic counting starts with this release.
+
+- Invite testers prepares editable personal, LinkedIn and X drafts. Copy a draft or use the device share menu. Anyone receiving an unlisted link can open it.
+- Review feedback can mark an item addressed or reopen it. Thanking a commenter adds a visible badge. Private reports remain separate from public comments and Exchange ratings.
+- Send to my agent prepares an editable brief without an API key. Only unresolved comments are selected initially. Include individual private reports deliberately, check for sensitive text and copy the brief into your own agent. No automatic transfer takes place.
+- Post update adds a dated note visible to everyone with the project link. Updates can be edited and deleted. The title, text and credit in an update are the creator’s responsibility.
+
 ## Agent sharing
 
 The CLI opens an unlisted draft on https://madesofar.com by default. Pass --local for the local server. Use /share for the form, /agents for access settings and /agents.md for the browser workflow, REST API and retry instructions. The public guide lives in [public/agents.md](public/agents.md).

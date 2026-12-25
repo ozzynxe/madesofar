@@ -1,3 +1,4 @@
+import { projectStudio, recognition } from "./studio.mjs";
 import { houseCover, mast, mainFeeds, tabs, card, note } from "./board.mjs";
 import { previewTools, readDraft, resumeData } from "./creator-tools.mjs";
 import { shareFlow } from "./share-flow.mjs";
@@ -285,6 +286,8 @@ function render() {
       : handle()
         ? "@" + handle()
         : view) + " · Made So Far";
+  if (location.pathname === "/")
+    document.title = "Made So Far · Show what you’ve made so far";
   $("nav").innerHTML =
     btn(
       "Explore",
@@ -583,6 +586,7 @@ function detail(p) {
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${btn("copy", i("link") + "Copy link")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
+ ${p.mine && !p.sample ? '<section id="creatorDesk" aria-label="Creator dashboard"></section>' : ""}
  <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
  ${
    p.sample
@@ -593,7 +597,7 @@ function detail(p) {
  <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : "Build together") + "</button>" : ""}</div><aside class="previewHint"></aside>
  <div id="reward"></div></section>`
  }
- <div id="play"></div><div id="live"></div><div class="preview">${preview(p)}${save(p)}</div></div>
+ <div id="play"></div><div id="live"></div><div class="preview">${preview(p)}${save(p)}</div><section id="projectLog" hidden></section></div>
  <section class="panel feedbackPanel">${p.sample ? note(p, e, i) : ""}<h2>Give feedback</h2>
  <div id="testing"></div>
  <div id="publicEntry"><p>Everyone with the project link can read your comment.</p>
@@ -602,10 +606,10 @@ function detail(p) {
  <div id="inbox"></div>
  <h2 class="publicHeading">Public comments (${p.comments.length})</h2>
  ${p.mine ? '<div id="insights"></div>' : ""}
- ${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p></section>`).join("")}</section></div>`;
+ ${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p><span data-recognition="${e(c.reference)}">${recognition(c)}</span></section>`).join("")}</section></div>`;
   paint();
   if (!p.sample) {
-    const details = $(".details");
+    projectStudio(p, { post, e, i, dialog, modal, toast });
 
     if (p.mine) {
       const seen = new IntersectionObserver((entries) => {
@@ -1136,11 +1140,16 @@ document.onsubmit = async (ev) => {
             e(d.type) +
             "<p>" +
             e(d.message) +
-            "</p></section>",
+            '</p><span data-recognition="' +
+            e(active.comments[0]?.reference) +
+            '"></span></section>',
         );
       $(".by button:last-child").innerHTML =
         i("message-circle") + active.comments.length;
-      if (active.mine) insights(active);
+      if (active.mine) {
+        insights(active);
+        $("#creatorDesk .refreshDesk")?.click();
+      }
       toast("Feedback posted");
     }
   } catch (err) {
@@ -1290,10 +1299,16 @@ document.onclick = async (ev) => {
       await load();
       navigate(routes[view]);
     }
+    if (a === "exploreProjects") {
+      const board = $("#creations");
+      board.tabIndex = -1;
+      board.focus({ preventScroll: true });
+      board.scrollIntoView({ block: "start" });
+    }
     if (a === "tour")
       dialog(
         "How Made So Far works",
-        `<div class="guideSteps"><h3>Try a project</h3><p>Read the yellow note and open the app. Use sample data. If it opens in another tab, come back here to give feedback.</p><h3>Give feedback</h3><p>Post a public comment or send a private report with steps and screenshots. Sign in for Exchange to earn a credit when a creator marks your report helpful.</p><h3>Share your work</h3><p>Paste a link, ask one question and choose who can find your project. Send your link to testers or request them in Exchange. Reopen your project to review replies.</p><h3>Build together</h3><p>Choose an open task and copy its instructions to your agent. For your own version, choose Remix, check the license and test your changes. Publish with the supplied link to credit the original creator.</p><a href="/share" class="primary">Share a project</a><a href="/?feed=remix">Find a remixable project →</a></div>`,
+        `<div class="guideSteps"><h3>Try a project</h3><p>Read the yellow note and open the app. Use sample data. If it opens in another tab, come back here to give feedback.</p><h3>Give feedback</h3><p>Post a public comment or send a private report with steps and screenshots. Sign in for Exchange to earn a credit when a creator marks your report helpful.</p><h3>Share your work</h3><p>Paste a link, ask one question and choose who can find your project. Send your link to testers or request them in Exchange. Use your dashboard to review replies, prepare a brief for your agent and post updates.</p><h3>Build together</h3><p>Choose an open task and copy its instructions to your agent. For your own version, choose Remix, check the license and test your changes. Publish with the supplied link to credit the original creator.</p><a href="/share" class="primary">Share a project</a><a href="/?feed=remix">Find a remixable project →</a></div>`,
       );
     if (a === "inviteTeam")
       editor({ visibility: "unlisted", goals: "collaborate" });

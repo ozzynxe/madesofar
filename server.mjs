@@ -1,3 +1,4 @@
+import { creatorTools } from "./creator.mjs";
 import { curation, verifyRepository } from "./curation.mjs";
 import {
   accounts,
@@ -65,6 +66,7 @@ const social = community(db, sql, run);
 const access = commercial(db);
 const discovery = curation(db, limited);
 social.access = access;
+const studio = creatorTools({ db, sql, run, social, access });
 const member = accounts(db),
   challengesFor = challenges();
 function save(key, owner, row, data, demoChanged = false) {
@@ -634,12 +636,17 @@ export const server = createServer(async (req, res) => {
           "review",
           "testStarted",
           "appLaunch",
+          "projectVisit",
           "creatorVisit",
         ].includes(body.event)
       )
         return send({}, 400);
       if (!limited("activity:" + client, 50)) {
-        if (["creatorVisit", "appLaunch", "testStarted"].includes(body.event)) {
+        if (
+          ["creatorVisit", "appLaunch", "projectVisit", "testStarted"].includes(
+            body.event,
+          )
+        ) {
           const project = typeof id === "string" && get(id);
           if (
             project &&
@@ -648,7 +655,11 @@ export const server = createServer(async (req, res) => {
           ) {
             if (body.event === "creatorVisit") {
               if (project.owner === owner) access.followUp(id, "visit");
-            } else if (project.owner !== owner) access.track(body.event, owner);
+            } else if (project.owner !== owner) {
+              access.track(body.event, owner);
+              if (["projectVisit", "appLaunch"].includes(body.event))
+                studio.traffic(id, body.event);
+            }
           }
         } else access.track(body.event, owner);
       }
@@ -935,6 +946,15 @@ export const server = createServer(async (req, res) => {
     }
     const row = get(id);
     if (!row) return send({}, 404);
+    if (
+      [
+        "dashboard",
+        "projectUpdate",
+        "projectHistory",
+        "feedbackState",
+      ].includes(action)
+    )
+      return studio.handle({ action, id, row, owner, body, field, send });
     if (action === "preview") {
       const project = JSON.parse(row.data);
       if (project.demoInfo?.mode === "external")
@@ -1078,6 +1098,8 @@ export const server = createServer(async (req, res) => {
         run("DELETE FROM boards WHERE id=?", id);
         for (const table of [
           "projects",
+          "projectTraffic",
+          "projectUpdates",
           "comments",
           "actions",
           "availability",
@@ -1112,6 +1134,7 @@ export const server = createServer(async (req, res) => {
         owner,
         JSON.stringify({
           name: field("name", 40) || "Guest",
+          reference: randomUUID(),
           type: field("type", 30, true),
           message: field("message", 1200, true),
         }),

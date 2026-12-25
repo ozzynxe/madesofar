@@ -52,6 +52,7 @@ export function commercial(db, env = process.env, now = Date.now) {
     CREATE TABLE IF NOT EXISTS allowances(feature TEXT,actor TEXT,start INTEGER,n INTEGER,PRIMARY KEY(feature,actor,start)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS launches(project TEXT PRIMARY KEY,started INTEGER NOT NULL,responded INTEGER);
     CREATE INDEX IF NOT EXISTS launchTime ON launches(started);
+    CREATE TABLE IF NOT EXISTS projectTraffic(id TEXT, day INTEGER, visits INTEGER DEFAULT 0, opens INTEGER DEFAULT 0, PRIMARY KEY(id,day)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS followups(project TEXT,day INTEGER,seen INTEGER DEFAULT 0,edited INTEGER DEFAULT 0,build INTEGER DEFAULT 0,PRIMARY KEY(project,day)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS measurement(started INTEGER PRIMARY KEY);
   `);
@@ -83,6 +84,7 @@ export function commercial(db, env = process.env, now = Date.now) {
   let cleaned = -1;
   function clean() {
     if (cleaned === bucket()) return;
+    exec("DELETE FROM projectTraffic WHERE day<?", bucket() - 29);
     exec("DELETE FROM followups WHERE day<?", bucket() - 89);
     exec("DELETE FROM activity WHERE day<?", bucket() - 89);
     exec("DELETE FROM launches WHERE started<?", (bucket() - 89) * day);

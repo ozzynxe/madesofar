@@ -98,7 +98,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
    .map(
      (
        r,
-     ) => `<details class="report"><summary>${e(r.outcome)} · ${time(r.seconds)} · ${e(r.name)}</summary>
+     ) => `<details class="report"><summary>${e(r.outcome)} · ${time(r.seconds)} · ${e(r.name)} <span data-recognition="${e(r.report)}">${r.addressed ? '<small class="resolved">✓ Addressed</small>' : ""}</span></summary>
  <aside>${e(new Date(r.submitted).toLocaleString())}</aside><b>${e(r.task)}</b>
  ${r.notes.map((n) => `<div class="entry"><small>${e(n.kind)} · ${time(n.at)}</small><p>${e(n.text)}</p></div>`).join("")}
  ${r.hasImage ? `<button class="soft" data-report="${r.report}">View screenshot</button>` : ""}${r.exchange ? (r.rating ? "<aside>Rated " + e(r.rating) + "</aside>" : `<div class="rating" data-review="${r.report}"><b>Was this test helpful?</b><div class="testActions"><button class="soft" type="button" data-rating="helpful">Helpful · Award 1</button><button type="button" data-rating="not helpful">Not helpful</button></div><div class="hint">Your rating is final.</div></div>`) : ""}</details>`,
