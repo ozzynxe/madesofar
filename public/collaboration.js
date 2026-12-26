@@ -179,7 +179,11 @@ export function boardUI({
         .filter((t) => t.status === "open" && !t.proposed)
         .map((t) => t.title),
     };
+    const pending = p.mine
+      ? board.tasks.filter((t) => t.status === "review" && t.versions?.length)
+      : [];
     box.innerHTML = `<div class="workRow"><h2>${i("users")} Collaboration</h2>${button("refresh", "Refresh")}</div>
+ ${pending.length ? `<section class="workNote"><strong>Waiting for your review · ${pending.length}</strong>${pending.map((t) => `<div class="workRow"><span>${e(t.title)}</span><a class="primary" href="/p/${p.id}/reviews/${t.versions.at(-1).version}">Review contribution →</a></div>`).join("")}</section>` : ""}
  ${
    p.mine
      ? `<p>${board.enabled ? (board.instant ? "Anyone signed in can start available tasks or their own idea. You review each submission." : "Review applications and proposals before work begins.") : "Invite people to propose an improvement or pick a task. Pausing keeps existing work active."}</p>

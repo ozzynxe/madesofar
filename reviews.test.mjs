@@ -126,3 +126,31 @@ test("agent only reports new versions and stores no submission contents", async 
   assert.deepEqual(emitted, [["a"], ["b"]]);
   assert.deepEqual(JSON.parse(readFileSync(state)), ["b", "a"]);
 });
+
+test("existing alerts link only to an exact submission for that creator", async (t) => {
+  const { community } = await import("./community.mjs");
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE projects(id TEXT,owner TEXT,data TEXT);
+ CREATE TABLE sessions(owner TEXT,login TEXT,expires INT);
+ CREATE TABLE boards(id TEXT,data TEXT);
+ CREATE TABLE notices(seq INTEGER PRIMARY KEY,recipient TEXT,id TEXT,message TEXT,created INTEGER,seen INTEGER DEFAULT 0);
+ INSERT INTO projects VALUES('p','creator','{"title":"Test"}');
+ INSERT INTO boards VALUES('p','{"tasks":[{"title":"Change","versions":[{"version":"first","submitted":10},{"version":"later","submitted":30}]}]}');
+ INSERT INTO notices VALUES(1,'creator','p','Collaboration · Contribution ready for review · Change · Test',10,1);
+ INSERT INTO notices VALUES(2,'other','p','Collaboration · Contribution ready for review · Change · Test',10,0);
+ INSERT INTO notices VALUES(3,'creator','p','Collaboration · Contribution ready for review · Change · Test',12,0);`);
+  const sql = (q, ...args) => db.prepare(q).all(...args);
+  community(db, sql, (q, ...args) => db.prepare(q).run(...args));
+  assert.deepEqual(
+    sql("select reviewVersion,seen from notices order by seq").map((r) => [
+      r.reviewVersion,
+      r.seen,
+    ]),
+    [
+      ["first", 1],
+      [null, 0],
+      [null, 0],
+    ],
+  );
+});

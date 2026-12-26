@@ -282,12 +282,13 @@ export function collaboration({
       if (!ok) fail("This opportunity has changed. Refresh the board.", 409);
     };
     const deny = () => fail("You do not have permission for this action.", 403);
-    const notify = (recipient, text) =>
+    const notify = (recipient, text, version) =>
       social.notify(
         recipient,
         id,
         "Collaboration · " + text + " · " + p.title,
         actor,
+        version,
       );
     const finish = (extra = {}) => {
       const json = JSON.stringify(board);
@@ -425,7 +426,11 @@ export function collaboration({
         social.access.track("applications", actor);
         social.access.track("submissions", actor);
         onReview?.(id, p.owner, t.versions.at(-1).version);
-        notify(p.owner, "@" + handle(actor) + " sent a prototype for review");
+        notify(
+          p.owner,
+          "@" + handle(actor) + " sent a prototype for review",
+          t.versions.at(-1).version,
+        );
         onSubmission?.(id, actor, "prototype", task);
         return finish({ task });
       }
@@ -566,7 +571,7 @@ export function collaboration({
       if (t.versions.length === 1) onSubmission?.(id, actor, "improve", t.task);
       t.status = "review";
       onReview?.(id, p.owner, version);
-      tell(p.owner, "Contribution ready for review");
+      notify(p.owner, "Contribution ready for review · " + t.title, version);
       return finish({ version });
     } else if (op === "review") {
       const v = t.versions.at(-1),

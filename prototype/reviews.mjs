@@ -231,6 +231,21 @@ try {
   for (let i = 0; i < 30 && mails.length < 2; i++)
     await page.waitForTimeout(500);
   assert(mails[1]?.includes(v.url));
+  await page.goto(base + "/p/" + id + "#collaboration");
+  assert.equal(
+    await page.getByText("Review contribution →").getAttribute("href"),
+    new URL(v.url).pathname,
+  );
+  await page.click(".bell");
+  await page
+    .locator("dialog .notice")
+    .getByText("Open private review →")
+    .click();
+  await page.waitForURL(v.url);
+  await page.waitForSelector("#decision");
+  console.log(
+    "Creator notification and board link open the same private review as email",
+  );
   await page.context().clearCookies();
   await page.goto(v.url);
   await page.getByText("Sign in to review").click();

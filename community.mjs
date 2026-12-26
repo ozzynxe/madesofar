@@ -21,19 +21,41 @@ export function community(db, sql, run) {
       throw err;
     }
   }
+  if (
+    !one(
+      "SELECT 1 FROM pragma_table_info('notices') WHERE name='reviewVersion'",
+    )
+  )
+    atomic(() => {
+      db.exec("ALTER TABLE notices ADD COLUMN reviewVersion TEXT");
+      // Legacy alerts have no version. Only restore an unambiguous exact submission.
+      if (
+        one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='boards'")
+      )
+        db.exec(`UPDATE notices AS n SET reviewVersion=(
+        SELECT CASE WHEN count(*)=1 THEN json_extract(v.value,'$.version') END
+        FROM boards b JOIN projects p ON p.id=b.id,
+          json_each(b.data,'$.tasks') t, json_each(t.value,'$.versions') v
+        WHERE b.id=n.id AND p.owner=n.recipient
+          AND json_extract(v.value,'$.submitted')=n.created
+          AND (n.message='Collaboration · Contribution ready for review · '||json_extract(t.value,'$.title')||' · '||json_extract(p.data,'$.title')
+            OR n.message GLOB 'Collaboration · @* sent a prototype for review · *')
+      ) WHERE message GLOB 'Collaboration · *review · *'`);
+    });
   const account = (owner) => one("SELECT * FROM creators WHERE owner=?", owner);
   const slots = (id) =>
     one("SELECT slots FROM requests WHERE id=?", id)?.slots || 0;
   const reviewed = (id, owner) =>
     !!one("SELECT 1 FROM reviews WHERE id=? AND tester=?", id, owner);
-  function notify(recipient, id, message, actor) {
+  function notify(recipient, id, message, actor, reviewVersion = null) {
     if (recipient === actor || recipient === "seed") return;
     run(
-      "INSERT INTO notices(recipient,id,message,created) VALUES(?,?,?,?)",
+      "INSERT INTO notices(recipient,id,message,created,reviewVersion) VALUES(?,?,?,?,?)",
       recipient,
       id,
       message,
       Date.now(),
+      reviewVersion,
     );
   }
   function profile(handle, viewer) {
@@ -74,7 +96,7 @@ export function community(db, sql, run) {
         owner,
       ).map((x) => x.handle),
       notices: sql(
-        "SELECT seq,id,message,created,seen FROM notices WHERE recipient=? ORDER BY seq DESC LIMIT 50",
+        "SELECT seq,id,message,created,seen,reviewVersion FROM notices WHERE recipient=? ORDER BY seq DESC LIMIT 50",
         owner,
       ),
     };

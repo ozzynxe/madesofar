@@ -213,6 +213,24 @@ function exchange() {
  ${community.me ? btn("publish", i("plus") + "Share project", "soft") : ""}</section></div>`;
   paint();
 }
+function noticeLink(n) {
+  if (n.reviewVersion) return "/p/" + n.id + "/reviews/" + n.reviewVersion;
+  if (
+    /^Collaboration · (Contribution ready for review|@\S+ sent a prototype for review) · /.test(
+      n.message,
+    )
+  )
+    return "/reviews";
+  if (n.id)
+    return (
+      "/p/" +
+      n.id +
+      (n.message.startsWith("Collaboration · ") ? "#collaboration" : "")
+    );
+  return n.message.startsWith("@")
+    ? "/" + n.message.split(" ")[0]
+    : "/exchange";
+}
 async function notifications() {
   await refresh();
   const rows = community.notices;
@@ -222,7 +240,7 @@ async function notifications() {
       ? rows
           .map(
             (n) =>
-              `<a class="notice ${n.seen ? "" : "unread"}" href="${n.id ? "/p/" + n.id + (n.message.startsWith("Collaboration · ") ? "#collaboration" : "") : n.message.startsWith("@") ? "/" + e(n.message.split(" ")[0]) : "/exchange"}"><div>${e(n.message)}<aside>${e(new Date(n.created).toLocaleString())}</aside></div>${i("chevron-right")}</a>`,
+              `<a class="notice ${n.seen ? "" : "unread"}" href="${e(noticeLink(n))}"><div>${e(n.message)}${n.reviewVersion ? "<br><strong>Open private review →</strong>" : ""}<aside>${e(new Date(n.created).toLocaleString())}</aside></div>${i("chevron-right")}</a>`,
           )
           .join("")
       : "<p>New tests, feedback, saves and followers will appear here.</p>",
