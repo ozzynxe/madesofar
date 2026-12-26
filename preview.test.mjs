@@ -67,3 +67,29 @@ test("public link cards escape fields, serve covers and stop exposing them when 
     assert.equal((await fetch(url + "/cover.jpg", { headers })).status, 404);
   }
 });
+
+test("Skarp's explicit name beats the marketing headline without changing manual titles", async () => {
+  const { projectName } = await import("./capture.mjs");
+  const { fillMetadata } = await import("./public/preview.mjs");
+  const url = "https://www.skarp.app";
+  const title = "Learn new skills. Prepare to pass your exams.";
+  assert.equal(projectName({ siteName: "Skarp", title }, url), "Skarp");
+  assert.equal(
+    projectName({ documentTitle: title + " | Skarp", title }, url),
+    "Skarp",
+  );
+  assert.equal(projectName({ title }, url), "Skarp");
+  assert.equal(
+    projectName(
+      { title: "My Study App", siteName: "GitHub" },
+      "https://github.com/example/app",
+    ),
+    "My Study App",
+  );
+  const fields = {
+    title: { value: "Teacher Edition" },
+    description: { value: "" },
+  };
+  fillMetadata(fields, { title: "Skarp", description: "A course" });
+  assert.equal(fields.title.value, "Teacher Edition");
+});

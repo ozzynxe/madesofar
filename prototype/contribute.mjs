@@ -307,11 +307,13 @@ try {
     true,
   );
   if (!mode) {
-    await owner.reload();
+    await owner.goto(projectURL + "/manage");
+    await owner.click(".deskTools > summary");
     await owner.click("#creatorDesk [data-a=configure]");
     const button = await owner.locator(".kitPreview a").getAttribute("href");
     assert.equal(button, projectURL + "?button=improve");
     await close(owner);
+    await owner.goto(projectURL + "#collaboration");
     await worker.goto(base);
     assert.equal(
       await worker.locator(".houseButton a").getAttribute("href"),

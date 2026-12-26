@@ -332,10 +332,7 @@ export function shareFlow({
       el.category.value = suggestCategory(title + " " + el.description.value);
     const values = suggestions(title, el.category.value);
     if (!selected("testers"))
-      values.question =
-        "What did you expect to do first in " +
-        title +
-        ", and what felt confusing?";
+      values.question = "What did you try first? Was anything confusing?";
     for (const [k, v] of Object.entries(values)) {
       if (k === "question" && !selected("feedback") && !selected("testers"))
         continue;

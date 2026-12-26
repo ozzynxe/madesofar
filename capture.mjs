@@ -129,6 +129,44 @@ export async function landingPage(
   }
   throw Error("Too many redirects");
 }
+// Prefer an explicit product name to a page headline. On shared hosts,
+// a short document title is a better signal than the hosting provider.
+export function projectName(
+  { siteName, applicationName, title, documentTitle },
+  url,
+) {
+  const clean = (s) =>
+    String(s || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const host = new URL(url).hostname.replace(/^www\./, "").split(".")[0];
+  const compact = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const candidates = [applicationName, siteName]
+    .map(clean)
+    .filter((s) => s && s.length <= 70);
+  const headline = clean(title || documentTitle);
+  const parts = [headline, clean(documentTitle)].flatMap((t) =>
+    t.split(/\s+[|–—-]\s+/),
+  );
+  if (/^(github|gitlab|vercel|netlify|itch|sites)$/.test(host) && headline)
+    return headline.slice(0, 70);
+  const match = [...candidates, ...parts].find(
+    (s) => compact(s) && compact(s) === compact(host),
+  );
+  if (match) return match.slice(0, 70);
+  if (
+    candidates.length &&
+    !/^(github|gitlab|vercel|netlify|itch\.io)$/i.test(candidates[0])
+  )
+    return candidates[0];
+  if (
+    /\w[.!?]\s+\w/.test(headline) &&
+    host.length > 2 &&
+    !/^(app|pages|docs|demo|www|github|sites|localhost)$/.test(host)
+  )
+    return host.replace(/^./, (c) => c.toUpperCase()).slice(0, 70);
+  return headline.slice(0, 70);
+}
 let busy = false;
 export async function capture(url, landing) {
   if (busy) throw Error("Busy");
@@ -146,7 +184,7 @@ export async function capture(url, landing) {
       )
         throw Error();
       return {
-        title: String(result.title).slice(0, 70),
+        title: projectName(result, url),
         description: String(result.description).slice(0, 220),
         evidence: String(result.evidence || "").slice(0, 3000),
         repository: suggestedRepository(result.repository),
@@ -222,6 +260,9 @@ export async function capture(url, landing) {
         repository: Array.from(document.links, (a) => a.href).find((href) =>
           /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(href),
         ),
+        siteName: meta("og:site_name"),
+        applicationName: meta("application-name"),
+        documentTitle: document.title,
         title:
           meta("og:title") ||
           document.title ||
@@ -246,7 +287,7 @@ export async function capture(url, landing) {
     return {
       evidence: clean(info.evidence, 3000),
       repository: suggestedRepository(info.repository),
-      title: clean(info.title, 70),
+      title: projectName(info, url),
       description: clean(info.description, 220),
       cover: "data:image/jpeg;base64," + jpeg.toString("base64"),
     };
@@ -282,19 +323,20 @@ export async function diagnose(
       : "X-Frame-Options";
   const result = { allowed, policy, host: new URL(page.url).hostname };
   // Explicit marker prevents SPA fallback pages being mistaken for demos.
-  if (discover) for (const name of ["madesofar", "viberepo"]) {
-    try {
-      const candidate = new URL("/demo/" + name, page.url).href;
-      const demo = candidate === page.url ? page : await load(candidate);
-      if (
-        demo.url === candidate &&
-        demo.file.headers[name + "-demo"] === "1" &&
-        frameAllowed(demo.file.headers, base)
-      ) {
-        result.demo = candidate;
-        break;
-      }
-    } catch {}
-  }
+  if (discover)
+    for (const name of ["madesofar", "viberepo"]) {
+      try {
+        const candidate = new URL("/demo/" + name, page.url).href;
+        const demo = candidate === page.url ? page : await load(candidate);
+        if (
+          demo.url === candidate &&
+          demo.file.headers[name + "-demo"] === "1" &&
+          frameAllowed(demo.file.headers, base)
+        ) {
+          result.demo = candidate;
+          break;
+        }
+      } catch {}
+    }
   return result;
 }

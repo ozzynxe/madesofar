@@ -1897,3 +1897,148 @@ dialog:has(.projectShare) {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.launchPage.publishedNext {
+  display: block;
+  max-width: 740px;
+  margin: clamp(18px, 5vw, 60px) auto;
+  padding: clamp(18px, 4vw, 40px);
+  background: #fffefa;
+  border: 2px solid #1b1b19;
+  box-shadow: 0 5px #1b1b19;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.launchPage header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: none;
+  border: 0;
+  padding: 0;
+  position: static;
+}
+.launchPage .runner {
+  position: static;
+  width: 22%;
+  flex-shrink: 0;
+}
+.launchPage header small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #2343cf;
+  font-size: 15px;
+  font-weight: 700;
+}
+.launchPage h1,
+.manageProject h1 {
+  font-size: clamp(28px, 4vw, 43px);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  margin: 8px 0;
+}
+.launchPage p,
+.keepProject p {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+.launchLink,
+.launchOptions,
+.launchFooter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.launchLink {
+  padding: 8px;
+  background: #fff2ad;
+  border-radius: 12px;
+  margin: 20px 0 10px;
+}
+.launchLink input {
+  flex: 1;
+  min-width: 120px;
+  background: transparent;
+  border: 0;
+  text-overflow: ellipsis;
+}
+.launchPage [role="status"] {
+  color: #2842bd;
+  font-weight: 650;
+  font-size: 14px;
+}
+.keepProject,
+.guestSetup,
+.launchFooter {
+  margin-top: 20px;
+  border-top: 1px solid #dedcd2;
+  padding-top: 18px;
+}
+.launchPage .keepProject strong {
+  color: #191916;
+  font-size: 18px;
+}
+.launchPage a,
+.keepProject a,
+.manageProject > a {
+  font-weight: 650;
+  color: #2343cf;
+}
+.guestSetup summary,
+.deskTools summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.launchPage .launchFooter {
+  justify-content: space-between;
+}
+.launchPage .launchFooter button {
+  padding-left: 0;
+}
+.manageProject {
+  max-width: 900px;
+  margin: 30px auto;
+  overflow-wrap: anywhere;
+}
+.manageProject #creatorDesk,
+.manageProject .reports,
+.manageProject .panel {
+  margin: 20px 0;
+}
+.manageProject [hidden],
+.launchPage [hidden] {
+  display: none !important;
+}
+.manageProject .deskStats:not(.buttonStats) {
+  grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
+}
+@media (max-width: 520px) {
+  .launchPage header {
+    display: block;
+  }
+  .launchPage .runner {
+    width: 100px;
+  }
+  .launchLink input,
+  .launchLink button {
+    width: 100%;
+  }
+  .launchLink input {
+    flex-basis: 100%;
+  }
+  .launchOptions button {
+    font-size: 14px;
+    padding: 8px;
+  }
+}
+.manageProject .deskTools {
+  margin: 16px 0;
+}
+.manageProject .deskTools summary {
+  width: fit-content;
+}
+.launchPage header small {
+  width: fit-content;
+}

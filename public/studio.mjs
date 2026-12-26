@@ -105,7 +105,7 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
   function historyList(rows) {
     timeline.hidden = !rows.length;
     const row = (item, n) =>
-      `<div class="changeNote"><b>${e(date(item.created))}</b>${p.mine ? `<button class="editEntry" data-index="${n}">Edit</button>` : ""}<p>${e(item.message)}</p></div>`;
+      `<div class="changeNote"><b>${e(date(item.created))}</b>${host && p.mine ? `<button class="editEntry" data-index="${n}">Edit</button>` : ""}<p>${e(item.message)}</p></div>`;
     timeline.innerHTML = rows.length
       ? `<h2>What changed</h2>${row(rows[0], 0)}${
           rows.length > 1
@@ -133,14 +133,23 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       ]
         .map(([n, k]) => `<div><dt>${k}</dt><dd>${n}</dd></div>`)
         .join("");
+    const activity =
+      stats.visits || stats.opens || stats.total || stats.updates;
+    host.querySelector(".deskStats").hidden = !activity;
+    host.querySelector(".deskHint").textContent = activity
+      ? "Visits and app opens cover 30 days and exclude your visits. Feedback and updates are all-time."
+      : "Share the project link with your first tester. Results will appear here.";
+    for (const b of host.querySelectorAll(".reviewDesk,.toAgent"))
+      b.hidden = !stats.total;
     host.querySelector(".deskStats").innerHTML = [
-      [stats.visits, "Visits"],
+      [stats.visits, stats.visits === 1 ? "Visit" : "Visits"],
       [stats.opens, "App opens"],
       [stats.total - stats.reportCount, "Comments"],
       [stats.reportCount, "Reports"],
       [stats.addressed, "Addressed"],
       [stats.updates, "Updates"],
     ]
+      .filter(([n]) => n > 0)
       .map(([n, k]) => `<div><dt>${k}</dt><dd>${n}</dd></div>`)
       .join("");
   }
@@ -259,10 +268,12 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
     api("activity", { event: "projectVisit" }).catch(() => {});
     return;
   }
+  if (!host) return;
   host.innerHTML = `<div class="deskTitle"><b>${i("chart-no-axes-column")} Your dashboard</b><button class="refreshDesk">${i("refresh-cw")} Refresh</button></div>
  <dl class="deskStats"><dt>Loading results…</dt></dl>
- <p>Visits and app opens count actions over 30 days, excluding your own. Feedback and updates are all-time. Only you see this dashboard.</p>
- <div class="installNext"><button class="primary" data-a="configure">Add to your app →</button><details><summary>Button results · 30 days</summary><dl class="deskStats buttonStats"></dl><small>Visitors followed a button link. Starts count people who copied remix instructions. Submissions and public remixes count after a visit. Returning contributors participated on multiple UTC days. Links may be forwarded.</small></details></div>
+ <p class="deskHint"></p>
+ <details class="deskTools"><summary>App button and results</summary> <div class="installNext"><button class="primary" data-a="configure">Add to your app →</button><details><summary>Button results · 30 days</summary><dl class="deskStats buttonStats"></dl><small>Visitors followed a button link. Starts count people who copied remix instructions. Submissions and public remixes count after a visit. Returning contributors participated on multiple UTC days. Links may be forwarded.</small></details></div>
+</details>
  <div class="studioActions"><button class="primary invite" data-a="shareProject">${i("share-2")} Share project</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
   host.querySelector(".addUpdate").onclick = () => update();
   for (const [cls, mode] of [

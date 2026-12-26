@@ -23,7 +23,8 @@ import {
 } from "./source.js";
 import { boardUI } from "./collaboration.js";
 import { agentPage, uploadApproval } from "./agents.js";
-import { testing } from "./testing.js";
+import { published, keepAccess, bindClaim } from "./published.js";
+import { privateReports, testing } from "./testing.js";
 import { landscape, waves } from "./art.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -215,6 +216,13 @@ function exchange() {
   paint();
 }
 function noticeLink(n) {
+  if (
+    n.id &&
+    /^(New private test report for |A tester is waiting for your rating on |New comment on |New bug report on )/.test(
+      n.message,
+    )
+  )
+    return "/p/" + n.id + "/manage";
   if (n.reviewVersion) return "/p/" + n.id + "/reviews/" + n.reviewVersion;
   if (
     /^Collaboration · (Contribution ready for review|@\S+ sent a prototype for review) · /.test(
@@ -430,6 +438,22 @@ function render() {
   }
   if (handle()) return profile();
   if (location.pathname === "/exchange") return exchange();
+  if (active?.mine && !active.sample) {
+    if (location.pathname === "/p/" + active.id + "/manage")
+      return manageProject(active);
+    if (history.state?.published === active.id && !location.hash)
+      return published(main, active, { e, i, session, navigate });
+  }
+  if (location.pathname.endsWith("/manage")) {
+    main.innerHTML =
+      "<h2>Creator access required</h2><p>Open this dashboard in the browser you used to publish or sign in with the creator account.</p>" +
+      (!session.login ? signIn() : "");
+    const login = main.querySelector('a[href="/signin"]');
+    if (login)
+      login.onclick = () =>
+        sessionStorage.setItem("agentReturn", location.pathname);
+    return;
+  }
   if (active) return detail(active);
   if (id()) {
     main.innerHTML =
@@ -649,6 +673,40 @@ function paint() {
   document.querySelectorAll(".game canvas").forEach((c) => landscape(c, true));
   document.querySelectorAll(".card .art").forEach((a) => (a.inert = true));
 }
+function manageProject(p) {
+  const path = "/p/" + p.id;
+  document.title = "Manage " + p.title + " · Made So Far";
+  main.innerHTML = `<section class="manageProject">
+ <a href="/my-projects">← My projects</a>
+ <h1>${e(p.title)}</h1>
+ <div class="creatorQueue"><a href="${path}">View project →</a>${btn("edit", "Edit project", "soft")}
+ ${session.login ? `<a href="/agents">${session.hasReviewAgent ? "Manage agents" : "Connect my agent"}</a>` : ""}</div>
+ ${keepAccess(p, session)}
+ <section id="creatorDesk" aria-label="Creator dashboard"></section>
+ ${session.login && p.visibility === "public" ? `<div class="creatorQueue"><a href="${path}#collaboration">Manage collaboration →</a><a href="/reviews">Reviews &amp; alerts</a><a href="/exchange">Request testers</a></div>` : ""}
+ <section id="projectLog" hidden></section>
+ <div id="inbox" class="reports" hidden></div>
+ ${p.comments.length ? `<section class="panel"><h2 class="publicHeading">Public comments (${p.comments.length})</h2><div id="insights"></div>${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p><span data-recognition="${e(c.reference)}">${recognition(c)}</span></section>`).join("")}</section>` : ""}
+ </section>`;
+  bindClaim(p);
+  projectStudio(p, { post, e, i, dialog, modal, toast });
+  const inbox = $("#inbox");
+  privateReports(inbox, p.id, { post, e, i });
+  $(".refreshDesk").addEventListener("click", () =>
+    privateReports(inbox, p.id, { post, e, i }),
+  );
+  if (p.comments.length) insights(p);
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      seen.disconnect();
+      post("activity", { event: "creatorVisit", id: p.id }).catch(() => {});
+    }
+  });
+  seen.observe($("#inbox"));
+  if (p.comments.length) seen.observe($(".publicHeading"));
+  dispose = () => seen.disconnect();
+}
+
 function detail(p) {
   const referral = new URLSearchParams(location.search).get("button");
   const requested =
@@ -694,7 +752,7 @@ function detail(p) {
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${p.sample ? btn("copy", i("link") + "Copy link") : p.mine ? "" : btn("shareProject", i("share-2") + "Share project", "soft")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
- ${p.mine && !p.sample ? `<div class="creatorQueue"><a href="/reviews">Reviews &amp; alerts</a><a href="/agents">${session.hasReviewAgent ? "Manage agents" : "Connect my agent"}</a></div><section id="creatorDesk" aria-label="Creator dashboard"></section>` : ""}
+ ${p.mine && !p.sample ? `<div class="creatorQueue"><a href="/p/${p.id}/manage">My dashboard →</a>${btn("shareProject", "Share project", "soft")}</div>` : ""}
  <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
  ${
    p.sample
@@ -711,29 +769,14 @@ function detail(p) {
  <div id="publicEntry"><p>Everyone with the project link can read your comment.</p>
  <form id="feedback"><select name="type" aria-label="Feedback type"><option>General</option><option>Idea</option><option>Bug</option><option>Design</option></select>
  <textarea name="message" aria-label="Feedback message" maxlength="1200" placeholder="Share your feedback…" required></textarea><input name="name" aria-label="Your name (optional)" maxlength="40" placeholder="Your name (optional)" value="${e(localStorage.name || session.login || "")}"><button class="primary">Post public comment</button></form></div>
- <div id="inbox"></div>
+
  <h2 class="publicHeading">Public comments (${p.comments.length})</h2>
- ${p.mine ? '<div id="insights"></div>' : ""}
+
  ${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p><span data-recognition="${e(c.reference)}">${recognition(c)}</span></section>`).join("")}</section></div>`;
   paint();
   if (!p.sample) {
     projectStudio(p, { post, e, i, dialog, modal, toast });
 
-    if (p.mine) {
-      const seen = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          seen.disconnect();
-          post("activity", { event: "creatorVisit", id: p.id }).catch(() => {});
-        }
-      });
-      seen.observe($("#inbox"));
-      if (p.comments.length) seen.observe($(".publicHeading"));
-      const previous = dispose;
-      dispose = () => {
-        seen.disconnect();
-        previous();
-      };
-    }
     const left = $(".details>div");
     sourcePanel({ p, e, i, left, dialog });
     if (hasBoard) {
@@ -762,11 +805,7 @@ function detail(p) {
           }
         },
       });
-    } else if (p.mine)
-      left.insertAdjacentHTML(
-        "beforeend",
-        "<aside>Sign in and make this project public to open it for collaboration.</aside>",
-      );
+    }
   }
   if (!p.sample)
     creationSections(p, {
@@ -788,13 +827,8 @@ function detail(p) {
     $(".links [data-a=feedback]")?.click();
   if (!direct && !location.hash && !p.sample) showDrafts(p.id);
   if (p.sample) play(p.id);
-  if (p.mine) insights(p);
+
   if (!p.sample) {
-    if (p.mine)
-      $(".details>div").insertAdjacentHTML(
-        "beforeend",
-        btn("Exchange", i("repeat-2") + "Request testers", "soft"),
-      );
     const cleanup = dispose;
     const previewReady =
       !p.demo && !home && canPreview
@@ -1227,7 +1261,18 @@ document.onsubmit = async (ev) => {
         if (!r) submit.disabled = false;
       }
       f.clearDraft?.();
-      history.pushState(null, "", "/p/" + r.id);
+      const managing = f.dataset.id && location.pathname.endsWith("/manage");
+      history.pushState(
+        f.dataset.id
+          ? null
+          : {
+              published: r.id,
+              task: !!f.job?.(),
+              testers: Number(d.testers || 0),
+            },
+        "",
+        "/p/" + r.id + (managing ? "/manage" : ""),
+      );
       try {
         await load();
       } catch {
@@ -1237,16 +1282,6 @@ document.onsubmit = async (ev) => {
       render();
       scrollTo(0, 0);
       if (f.dataset.id) toast("Showcase saved");
-      else {
-        const panel = document.createElement("section");
-        panel.className = "publishedNext";
-        panel.innerHTML = `<div class="publishHeading"><strong>${i("check")} Your project is ${d.visibility === "public" ? "public" : "unlisted"}</strong>${btn("dismissNext", i("x"), "", "Dismiss")}</div>
-          <div class="installNext"><div><strong>${active.remix ? "Give your version its own button" : "Invite people from your app"}</strong><p>Choose a button and get instructions for your agent.</p></div><button class="primary" data-a="configure">Add to your app →</button></div><div class="afterShare"></div>
-          <div class="nextTask">${f.job?.() ? '<button class="soft" type="button" id="seeTask">View opportunity</button>' : community.me && d.visibility === "public" && d.question && !Number(d.testers) ? '<a href="/exchange">Request testers →</a>' : ""}${Number(d.testers) ? "Your tester request is in Exchange." : ""}</div>`;
-        main.prepend(panel);
-        sharing(panel.querySelector(".afterShare"), active, { e, i });
-        if ($("#seeTask")) $("#seeTask").onclick = () => $(".improve")?.click();
-      }
     } else {
       await post("comment", { ...d, id: active.id });
       await load();
@@ -1271,10 +1306,7 @@ document.onsubmit = async (ev) => {
         );
       $(".by button:last-child").innerHTML =
         i("message-circle") + active.comments.length;
-      if (active.mine) {
-        insights(active);
-        $("#creatorDesk .refreshDesk")?.click();
-      }
+
       toast("Feedback posted");
     }
   } catch (err) {
@@ -1415,7 +1447,10 @@ document.onclick = async (ev) => {
       render();
     }
     if (a === "open" || a === "feedback") {
-      if (!active) navigate("/p/" + p.id);
+      if (!active)
+        navigate(
+          "/p/" + p.id + (p.mine && a === "open" && !p.sample ? "/manage" : ""),
+        );
       if (a === "feedback") {
         const panel = $(".feedbackPanel");
         panel.scrollIntoView({ block: "start" });
@@ -1451,15 +1486,11 @@ document.onclick = async (ev) => {
     if (a === "publish") editor({ visibility: "unlisted" });
     if (a === "edit") editor(active);
     if (a === "dismissNext") {
-      $(".publishedNext")?.remove();
+      history.replaceState(null, "", "/p/" + p.id);
+      render();
+      scrollTo(0, 0);
     }
     if (["shareProject", "shareBuild"].includes(a) && p && !p.sample) {
-      const inline = $(".afterShare");
-      if (inline && !modal.open && a === "shareProject") {
-        inline.scrollIntoView({ block: "start" });
-        inline.querySelector("button").focus({ preventScroll: true });
-        return;
-      }
       dialog("Share project", '<div class="projectShare"></div>');
       sharing(modal.querySelector(".projectShare"), p, {
         e,
@@ -1561,6 +1592,7 @@ const returnPath = sessionStorage.getItem("agentReturn");
 if (location.pathname === "/" && returnPath) {
   sessionStorage.removeItem("agentReturn");
   if (
+    /^\/p\/[a-f0-9-]{36}\/manage$/.test(returnPath) ||
     returnPath === "/reviews" ||
     /^\/p\/[a-f0-9-]{36}\/reviews\/[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath === "/agents" ||

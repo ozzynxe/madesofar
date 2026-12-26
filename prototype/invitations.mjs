@@ -131,6 +131,8 @@ try {
       await maker.waitForSelector("#collaboration:not([hidden])");
     }
     await maker.setViewportSize({ width: 375, height: 820 });
+    await maker.click(".creatorQueue a[href$='manage']");
+    await maker.click(".deskTools > summary");
     await maker.click("#creatorDesk [data-a=configure]");
     await maker.waitForSelector(".kit");
     assert.ok(
@@ -272,6 +274,7 @@ try {
         assert.equal(remix.remix.revision, source.revision);
         assert.equal(remix.remix.creator, "maker");
         if (buttons) {
+          await page.click(".guestSetup summary");
           await page.click(".publishedNext [data-a=configure]");
           assert.equal(
             await page.getAttribute(".kitPreview a", "href"),
@@ -317,6 +320,8 @@ try {
   }
   if (buttons) {
     await maker.goto(url);
+    await maker.click(".creatorQueue a[href$='manage']");
+    await maker.click(".deskTools > summary");
     await maker.click(".installNext summary");
     await maker.waitForSelector(".buttonStats dd");
     const totals = await maker.locator(".buttonStats dd").allTextContents();
@@ -336,6 +341,8 @@ try {
       }),
     );
     await maker.goto(base + "/p/" + other);
+    await maker.click(".creatorQueue a[href$='manage']");
+    await maker.click(".deskTools > summary");
     await maker.click("#creatorDesk [data-a=configure]");
     maker.once("dialog", (d) => d.accept());
     await maker.click("#kitEnable");

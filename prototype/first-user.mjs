@@ -124,26 +124,32 @@ try {
     }
     await click(".flowFooter .primary");
     await el(".publishedNext").waitFor();
-    assert.equal(await el(".afterShare [data-channel]").count(), 4);
-    assert.equal(await el(".afterShare select").inputValue(), "X");
+    assert.equal(
+      await el("#creatorDesk,.feedbackPanel,.projectShare:visible").count(),
+      0,
+    );
+    await click(".launchPage [data-a=shareProject]");
+    assert.equal(await el(".projectShare [data-channel]").count(), 4);
+    assert.equal(await el(".projectShare select").inputValue(), "X");
     assert.ok(
-      (await el(".afterShare textarea").inputValue()).includes(page.url()),
+      (await el(".projectShare textarea").inputValue()).includes(page.url()),
     );
     assert.equal(
-      await el(".afterShare .shareWarning").count(),
+      await el(".projectShare .shareWarning").count(),
       visibility === "public" ? 0 : 1,
     );
     assert.equal(
-      await el(".afterShare .shareCardView b").innerText(),
+      await el(".projectShare .shareCardView b").innerText(),
       visibility === "public" ? "Guest example public" : "Made So Far",
     );
     if (visibility === "unlisted")
       assert.doesNotMatch(
-        await el(".afterShare textarea").inputValue(),
+        await el(".projectShare textarea").inputValue(),
         /Guest example/,
       );
+    await click("dialog [data-a=close]");
     await click("[data-a=dismissNext]");
-    assert.equal(await el(".afterShare").count(), 0);
+    assert.equal(await el(".projectShare:visible").count(), 0);
     const shared = await (
       await page.request.get(base + "/api?id=" + page.url().split("/").pop())
     ).json();
@@ -241,7 +247,7 @@ try {
     390,
   );
   await tester.close();
-  await visit("/p/" + id);
+  await visit("/p/" + id + "/manage");
   await el(".reports .report").waitFor();
   await el(".reports .report summary").click();
   assert.match(
@@ -313,7 +319,7 @@ try {
     ).status(),
     404,
   );
-  await visit("/p/" + id);
+  await visit("/p/" + id + "/manage");
   // Capture the browser handoff without visiting social sites or contacting anyone.
   const intercept = async (tab) =>
     tab.evaluate(() => {

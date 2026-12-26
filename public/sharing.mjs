@@ -4,9 +4,10 @@ export function invitations(p, link) {
     const text = "Try this project on Made So Far and leave feedback.\n" + link;
     return { Personal: text, LinkedIn: text, X: text };
   }
+  const name = p.title.trim().replace(/[.!?]+$/, "") || "this project";
   if (!p.mine) {
     const credit = p.handle ? " by " + p.handle : "";
-    const intro = `I found ${p.title}${credit} on Made So Far.`;
+    const intro = "I found " + name + credit + " on Made So Far.";
     return {
       Personal: intro + " Want to give it a try?\n" + link,
       LinkedIn:
@@ -17,15 +18,25 @@ export function invitations(p, link) {
       X: intro + " Try it and give the creator feedback.\n" + link,
     };
   }
-  const question = p.question || "What was easy, and where did you get stuck?";
+  const question =
+    !p.question ||
+    p.question ===
+      "What did you expect to do first in " +
+        p.title +
+        ", and what felt confusing?"
+      ? "What did you try first? Was anything confusing?"
+      : p.question;
   const prompt =
-    p.title.length + question.length <= 185
+    name.length + question.length <= 185
       ? question
       : "What could I make clearer?";
+  const intro = /[.!?]\s/.test(name)
+    ? "I’m working on a new project."
+    : "I'm building " + name + ".";
   return {
-    Personal: `Could you try ${p.title} and give me a little feedback?\n\n${question}\n\nYou can comment or leave a private report here.\n${link}`,
-    LinkedIn: `I'm building ${p.title}.${p.description ? " " + p.description : ""}\n\nI'd love a fresh perspective. ${question}\n\nTry it and leave feedback on Made So Far.\n${link}`,
-    X: `I'm building ${p.title}. Can you try it?\n\n${prompt}\n${link}`,
+    Personal: `${intro} Could you try it and tell me what you think?\n\n${question}\n\nYou can comment or leave a private report here.\n${link}`,
+    LinkedIn: `${intro}${p.description ? " " + p.description : ""}\n\nI'd love a fresh perspective. ${question}\n\nTry it and leave feedback on Made So Far.\n${link}`,
+    X: `${intro} Can you try it?\n\n${prompt}\n${link}`,
   };
 }
 export function shareTarget(channel, p, link, drafts) {

@@ -20,9 +20,8 @@ export function testing(project, { post, e, i, openDemo, signed }) {
   const [publicButton, privateButton] = root.querySelectorAll("button");
   const work = root.querySelector(".workbench"),
     publicEntry = document.querySelector("#publicEntry"),
-    inbox = document.querySelector("#inbox"),
     reward = document.querySelector("#reward");
-  if (mine) inbox.className = "reports";
+
   if (eligible)
     reward.innerHTML =
       '<button class="rewardLink">Send a private report · Earn 1 credit if helpful →</button>';
@@ -86,82 +85,6 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     openedAt = null;
     sessionStorage.removeItem(key);
   }
-  async function reports() {
-    if (!mine) return;
-    inbox.innerHTML = "<aside>Loading private reports…</aside>";
-    try {
-      const rows = await post("reports", { id });
-      const completed = rows.filter((r) => r.outcome === "Completed").length;
-      inbox.innerHTML = `<div class="reportHead"><b>Private reports (${rows.length})</b><button type="button" aria-label="Refresh reports">${i("refresh-cw")}</button></div>
- ${rows.length ? `<div class="metrics">${completed} of ${rows.length} finished the task · ${rows.filter((r) => r.outcome === "Got stuck").length} got stuck</div>` : '<div class="hint">Share your project link to collect test reports.</div>'}
- ${rows
-   .map(
-     (
-       r,
-     ) => `<details class="report"><summary>${e(r.outcome)} · ${time(r.seconds)} · ${e(r.name)} <span data-recognition="${e(r.report)}">${r.addressed ? '<small class="resolved">✓ Addressed</small>' : ""}</span></summary>
- <aside>${e(new Date(r.submitted).toLocaleString())}</aside><b>${e(r.task)}</b>
- ${r.notes.map((n) => `<div class="entry"><small>${e(n.kind)} · ${time(n.at)}</small><p>${e(n.text)}</p></div>`).join("")}
- ${r.hasImage ? `<button class="soft" data-report="${r.report}">View screenshot</button>` : ""}${r.exchange ? (r.rating ? "<aside>Rated " + e(r.rating) + "</aside>" : `<div class="rating" data-review="${r.report}"><b>Was this test helpful?</b><div class="testActions"><button class="soft" type="button" data-rating="helpful">Helpful · Award 1</button><button type="button" data-rating="not helpful">Not helpful</button></div><div class="hint">Your rating is final.</div></div>`) : ""}</details>`,
-   )
-   .join("")}`;
-      inbox.querySelector("button").onclick = reports;
-      inbox.querySelectorAll("[data-rating]").forEach(
-        (button) =>
-          (button.onclick = async () => {
-            const block = button.closest(".rating");
-            block
-              .querySelectorAll("button")
-              .forEach((b) => (b.disabled = true));
-            try {
-              await post("rate", {
-                id,
-                report: block.dataset.review,
-                rating: button.dataset.rating,
-              });
-              block.textContent =
-                button.dataset.rating === "helpful"
-                  ? "Helpful · 1 credit awarded"
-                  : "Rated not helpful";
-            } catch (err) {
-              block.textContent = err.message;
-            }
-          }),
-      );
-      inbox.querySelectorAll("[data-report]").forEach(
-        (b) =>
-          (b.onclick = async () => {
-            const row = rows.find((r) => r.report === b.dataset.report);
-            try {
-              const { image } = await post("evidence", {
-                id,
-                report: row.report,
-              });
-              const dialog = document.querySelector("dialog");
-              dialog.classList.add("evidence");
-              dialog.onclose = () => {
-                dialog.classList.remove("evidence");
-                dialog.innerHTML = "";
-                dialog.onclose = null;
-              };
-              dialog.innerHTML =
-                '<div class="reportHead">Tester screenshot<button aria-label="Close">' +
-                i("x") +
-                '</button></div><div class="shot"><img alt="Tester screenshot">' +
-                marker(row.pin) +
-                "</div>";
-              dialog.querySelector("img").src = image;
-              dialog.querySelector("button").onclick = () => dialog.close();
-              dialog.showModal();
-            } catch {
-              b.textContent = "Unavailable";
-            }
-          }),
-      );
-    } catch {
-      inbox.textContent = "Could not load reports.";
-    }
-  }
-  reports();
   function start() {
     if (!draft && !mine && !project.sample)
       post("activity", { event: "testStarted", id }).catch(() => {});
@@ -418,7 +341,6 @@ export function testing(project, { post, e, i, openDemo, signed }) {
           work.querySelector("p").textContent =
             "You’ll receive a notification when the creator rates your report.";
         work.querySelector("button").onclick = start;
-        reports();
       } catch (err) {
         warn(
           err.message ||
@@ -434,4 +356,85 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     clearInterval(interval);
     closeFloat();
   };
+}
+
+export function privateReports(inbox, id, { post, e, i }) {
+  async function reports() {
+    inbox.innerHTML = "<aside>Loading private reports…</aside>";
+    try {
+      const rows = await post("reports", { id });
+      inbox.hidden = !rows.length;
+      if (!rows.length) return;
+      const completed = rows.filter((r) => r.outcome === "Completed").length;
+      inbox.innerHTML = `<div class="reportHead"><b>Private reports (${rows.length})</b><button type="button" aria-label="Refresh reports">${i("refresh-cw")}</button></div>
+ ${rows.length ? `<div class="metrics">${completed} of ${rows.length} finished the task · ${rows.filter((r) => r.outcome === "Got stuck").length} got stuck</div>` : '<div class="hint">Share your project link to collect test reports.</div>'}
+ ${rows
+   .map(
+     (
+       r,
+     ) => `<details class="report"><summary>${e(r.outcome)} · ${time(r.seconds)} · ${e(r.name)} <span data-recognition="${e(r.report)}">${r.addressed ? '<small class="resolved">✓ Addressed</small>' : ""}</span></summary>
+ <aside>${e(new Date(r.submitted).toLocaleString())}</aside><b>${e(r.task)}</b>
+ ${r.notes.map((n) => `<div class="entry"><small>${e(n.kind)} · ${time(n.at)}</small><p>${e(n.text)}</p></div>`).join("")}
+ ${r.hasImage ? `<button class="soft" data-report="${r.report}">View screenshot</button>` : ""}${r.exchange ? (r.rating ? "<aside>Rated " + e(r.rating) + "</aside>" : `<div class="rating" data-review="${r.report}"><b>Was this test helpful?</b><div class="testActions"><button class="soft" type="button" data-rating="helpful">Helpful · Award 1</button><button type="button" data-rating="not helpful">Not helpful</button></div><div class="hint">Your rating is final.</div></div>`) : ""}</details>`,
+   )
+   .join("")}`;
+      inbox.querySelector("button").onclick = reports;
+      inbox.querySelectorAll("[data-rating]").forEach(
+        (button) =>
+          (button.onclick = async () => {
+            const block = button.closest(".rating");
+            block
+              .querySelectorAll("button")
+              .forEach((b) => (b.disabled = true));
+            try {
+              await post("rate", {
+                id,
+                report: block.dataset.review,
+                rating: button.dataset.rating,
+              });
+              block.textContent =
+                button.dataset.rating === "helpful"
+                  ? "Helpful · 1 credit awarded"
+                  : "Rated not helpful";
+            } catch (err) {
+              block.textContent = err.message;
+            }
+          }),
+      );
+      inbox.querySelectorAll("[data-report]").forEach(
+        (b) =>
+          (b.onclick = async () => {
+            const row = rows.find((r) => r.report === b.dataset.report);
+            try {
+              const { image } = await post("evidence", {
+                id,
+                report: row.report,
+              });
+              const dialog = document.querySelector("dialog");
+              dialog.classList.add("evidence");
+              dialog.onclose = () => {
+                dialog.classList.remove("evidence");
+                dialog.innerHTML = "";
+                dialog.onclose = null;
+              };
+              dialog.innerHTML =
+                '<div class="reportHead">Tester screenshot<button aria-label="Close">' +
+                i("x") +
+                '</button></div><div class="shot"><img alt="Tester screenshot">' +
+                marker(row.pin) +
+                "</div>";
+              dialog.querySelector("img").src = image;
+              dialog.querySelector("button").onclick = () => dialog.close();
+              dialog.showModal();
+            } catch {
+              b.textContent = "Unavailable";
+            }
+          }),
+      );
+    } catch {
+      inbox.hidden = false;
+      inbox.textContent = "Could not load reports.";
+    }
+  }
+  reports();
 }
