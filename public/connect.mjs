@@ -9,7 +9,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 const site = "https://madesofar.com";
@@ -61,15 +62,18 @@ export async function connect(
     }
   }
   async function call(route, body, token) {
-    const headers = { "Content-Type": "application/json" };
+    const binary = Buffer.isBuffer(body);
+    const headers = {
+      "Content-Type": binary ? "application/zip" : "application/json",
+    };
     if (token) headers.Authorization = "Bearer " + token;
     if (token && body) headers["Idempotency-Key"] = randomUUID();
     const r = await request(site + route, {
       method: body ? "POST" : "GET",
       headers,
       redirect: "error",
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(30000),
+      body: binary ? body : body && JSON.stringify(body),
+      signal: AbortSignal.timeout(binary ? 120000 : 30000),
     });
     const result = await r.json();
     if (!r.ok)
@@ -117,6 +121,78 @@ export async function connect(
   if (project && project !== arg)
     throw Error("Wrong project for this connection.");
   const board = api + "projects/" + arg + "/collaboration";
+  const releases = api + "projects/" + arg + "/releases";
+  if (cmd === "releases") return call(releases, null, key.secret);
+  if (["release", "check-patch", "stage-release"].includes(cmd)) {
+    let text = "";
+    for await (const chunk of input) text += chunk;
+    const data = JSON.parse(text);
+    if (cmd === "release") return call(releases, data, key.secret);
+    const inbox = await call(releases, null, key.secret);
+    if (data.base !== inbox.base)
+      throw Error("Source changed. Refresh releases and check the new base.");
+    if (cmd === "stage-release") {
+      if (
+        !data.release ||
+        inbox.releases[0]?.release !== data.release ||
+        inbox.source?.provider !== "snapshot"
+      )
+        throw Error("Choose the latest snapshot release.");
+      const stat = lstatSync(data.zip);
+      if (!stat.isFile() || stat.size > 25000000)
+        throw Error("Use a reviewed ZIP file up to 25 MB.");
+      const bytes = readFileSync(data.zip);
+      if (createHash("sha256").update(bytes).digest("hex") !== data.sha256)
+        throw Error("The reviewed ZIP digest changed. Check the file first.");
+      const { upload, revision } = await call(
+        api + "snapshots",
+        bytes,
+        key.secret,
+      );
+      return call(
+        releases,
+        {
+          op: "stage",
+          release: data.release,
+          base: inbox.base,
+          upload,
+          revision,
+        },
+        key.secret,
+      );
+    }
+    const item = inbox.items.find((x) => x.version === data.version);
+    if (!item?.patch || item.release)
+      throw Error("Choose an accepted change file outside a release.");
+    const result = await call(
+      board + "?version=" + encodeURIComponent(item.version),
+      null,
+      key.secret,
+    );
+    if (
+      result.version !== item.version ||
+      result.project !== arg ||
+      result.change.revision !== item.originalBase
+    )
+      throw Error("Unexpected patch version.");
+    if (!data.root || !lstatSync(data.root).isDirectory())
+      throw Error("Provide an isolated workspace root.");
+    const check = spawnSync("git", ["apply", "--no-index", "--check", "-"], {
+      cwd: data.root,
+      input: result.patch,
+      encoding: "utf8",
+      timeout: 30000,
+    });
+    if (check.error || check.signal || ![0, 1].includes(check.status))
+      throw Error("Could not check the patch. Inspect it manually.");
+    return {
+      version: item.version,
+      clean: check.status === 0,
+      baseChanged: item.originalBase !== inbox.base,
+      files: item.files,
+      diagnostic: check.stderr.slice(0, 1000),
+    };
+  }
   if (cmd === "board") return call(board, null, key.secret);
   if (cmd === "change" || cmd === "manage") {
     let text = "";

@@ -233,6 +233,8 @@ function exchange() {
   paint();
 }
 function noticeLink(n) {
+  if (n.message.startsWith("Ready to integrate · "))
+    return "/p/" + n.id + "/releases";
   if (n.message.startsWith("Team · "))
     return list.some((p) => p.id === n.id && (p.mine || p.maintaining))
       ? "/p/" + n.id + "/manage#team"
@@ -403,6 +405,17 @@ function render() {
   active = list.find((p) => p.id === id());
   if (location.pathname === "/impact")
     return impactPage({ main, e, post, signed: !!session.login });
+  const releaseMatch = location.pathname.match(
+    /^\/p\/([a-f0-9-]{36})\/releases$/,
+  );
+  if (releaseMatch) {
+    const path = location.pathname;
+    import("./releases.js").then(({ releasePage }) => {
+      if (location.pathname === path)
+        releasePage({ id: releaseMatch[1], main, post, e, session });
+    });
+    return;
+  }
   const reviewMatch = location.pathname.match(
     /^\/p\/([a-f0-9-]{36})\/reviews\/([a-f0-9-]{36})$/,
   );
@@ -725,7 +738,7 @@ function manageProject(p) {
  ${p.mine ? (session.login ? '<div id="verifyWebsite"></div>' : keepAccess(p, session)) : ""}
  ${p.maintainers ? '<section id="teamPanel"></section>' : ""}
  <section id="creatorDesk" aria-label="Creator dashboard"></section>
- ${session.login && p.visibility === "public" ? `<div class="creatorQueue"><a href="${path}#collaboration">Manage collaboration →</a><a href="/reviews">Reviews &amp; alerts</a>${p.mine ? '<a href="/exchange">Request testers</a>' : ""}</div>` : ""}
+ ${session.login && p.visibility === "public" ? `<div class="creatorQueue"><a href="${path}#collaboration">Manage collaboration →</a><a href="/reviews">Reviews &amp; alerts</a>${p.mine ? `<a href="${path}/releases">Accepted changes &amp; releases →</a>` : ""}${p.mine ? '<a href="/exchange">Request testers</a>' : ""}</div>` : ""}
  <section id="projectLog" hidden></section>
  <div id="inbox" class="reports" hidden></div>
  ${p.comments.length ? `<section class="panel"><h2 class="publicHeading">Public comments (${p.comments.length})</h2><div id="insights"></div>${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p><span data-recognition="${e(c.reference)}">${recognition(c)}</span></section>`).join("")}</section>` : ""}
@@ -1656,6 +1669,7 @@ if (location.pathname === "/" && returnPath) {
     /^\/p\/[a-f0-9-]{36}\/manage$/.test(returnPath) ||
     returnPath === "/my-projects#recover" ||
     returnPath === "/reviews" ||
+    /^\/p\/[a-f0-9-]{36}\/releases$/.test(returnPath) ||
     /^\/p\/[a-f0-9-]{36}\/reviews\/[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath === "/agents" ||
     /^\/agents\?connect=[a-f0-9-]{36}$/.test(returnPath) ||

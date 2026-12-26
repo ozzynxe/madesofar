@@ -73,14 +73,18 @@ export async function approveConnection({ main, post, e, session, id }) {
  <fieldset><legend>${project ? "Only " + e(project.title) + " · " + e(project.id) : "All projects you own"} · 90 days</legend>
  <label><input type="radio" name="mode" value="read" checked> Review only</label><p>Read collaboration boards, private applications, reviews and submitted files.</p>
  <label><input type="radio" name="mode" value="manage"> Review and manage</label><p>Also post and close opportunities, ${project ? "" : "change collaboration settings, "} approve applicants and send decisions as you. Your agent can do this without another confirmation.</p></fieldset>
+ ${project ? "" : '<label><input type="checkbox" id="prepareReleases"> Also prepare releases</label><p>Record tests and conflicts, draft releases and upload private ZIPs for your approval. Applies to projects you own. You confirm what went live and approve source publication separately.</p>'}
  <p>Neither option allows publishing or deploying apps. Disconnect any time in Agent access.</p>
  <button class="primary" id="approveAgent">Connect for review only</button> <button class="soft" id="cancelAgent">Cancel</button><aside>Code expires at ${e(new Date(expires).toLocaleTimeString())}.</aside><p role="alert"></p>`;
-    const mode = () => box.querySelector(":checked").value;
+    const mode = () => box.querySelector("input[name=mode]:checked").value;
     const approve = box.querySelector("#approveAgent");
     box.oninput = () => (box.querySelector("[role=alert]").textContent = "");
     box.onchange = () =>
-      (approve.textContent =
-        mode() === "read"
+      (approve.textContent = box.querySelector("#prepareReleases:checked")
+        ? mode() === "read"
+          ? "Allow review and release preparation"
+          : "Allow management and release preparation"
+        : mode() === "read"
           ? "Connect for review only"
           : "Allow collaboration management");
     for (const b of box.querySelectorAll("button"))
@@ -91,12 +95,13 @@ export async function approveConnection({ main, post, e, session, id }) {
           await post("authorizeAgent", {
             id,
             mode: access,
+            prepare: !!box.querySelector("#prepareReleases:checked"),
             code: box.querySelector("input").value.trim(),
           });
           box.innerHTML =
             access === "cancel"
               ? "<h2>Connection cancelled</h2>"
-              : `<h2>Approved for ${access === "read" ? "review only" : "collaboration management"}</h2><p>Tell your agent “Approved. Finish connecting and check my inbox.” It has until ${e(new Date(expires).toLocaleTimeString())} to finish.</p><a href="/agents">Manage connections →</a>`;
+              : `<h2>Approved for ${access === "read" ? (box.querySelector("#prepareReleases:checked") ? "review" : "review only") : "collaboration management"}${box.querySelector("#prepareReleases:checked") ? " and release preparation" : ""}</h2><p>Tell your agent “Approved. Finish connecting and check my inbox.” It has until ${e(new Date(expires).toLocaleTimeString())} to finish.</p><a href="/agents">Manage connections →</a>`;
         } catch (err) {
           box.querySelector("[role=alert]").textContent = err.message;
           b.disabled = false;

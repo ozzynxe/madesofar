@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const scopes = [
+  "release:prepare",
   "source:stage",
   "projects:write",
   "tests:request",
@@ -19,6 +20,7 @@ const categories = [
   "Other",
 ];
 export function agents({
+  releases,
   reviews,
   uploads,
   source,
@@ -146,6 +148,8 @@ export function agents({
       );
     }
     r.permissions = ["collaboration:read"];
+    if (!r.grant && body.prepare === true)
+      r.permissions.push("release:prepare", "source:stage");
     if (body.mode === "manage") r.permissions.push("collaboration:manage");
     return send({ approved: true });
   }
@@ -287,6 +291,44 @@ export function agents({
       );
     if (!social.access.allowed(owner, "agents")) return send({}, 403);
     social.access.track("agentCalls", owner);
+    const releasePath = path.match(
+      /^\/api\/v1\/projects\/([a-f0-9-]{36})\/releases$/,
+    );
+    if (releasePath) {
+      const projectId = releasePath[1];
+      if (
+        !permissions.includes("collaboration:read") ||
+        !permissions.includes("release:prepare")
+      )
+        return send(
+          { error: "Connect with Also prepare releases enabled." },
+          403,
+        );
+      if (method === "GET") {
+        const data = releases.read(projectId, owner);
+        data.releases = data.releases.map(
+          ({ upload, files, warnings, evidence, ...info }) => info,
+        );
+        return send(data);
+      }
+      if (
+        method !== "POST" ||
+        (body.op === "stage" && !permissions.includes("source:stage")) ||
+        !["draft", "stage", "integration"].includes(body.op)
+      )
+        return send(
+          {
+            error:
+              "Only release preparation is available to authorized agents.",
+          },
+          403,
+        );
+      return send(
+        social.atomic(() =>
+          releases.handle(owner, { ...body, id: projectId }, key.label),
+        ),
+      );
+    }
     if (path === "/api/v1/collaboration" && method === "GET") {
       if (!permissions.includes("collaboration:read"))
         return send({ error: "Requires collaboration:read" }, 403);

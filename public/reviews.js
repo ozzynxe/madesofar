@@ -23,6 +23,7 @@ export async function reviewPage({ main, session, e, post, match }) {
  <h2>Waiting for you · ${reviews.length}</h2>
  ${reviews.map((v) => `<section class="panel"><small>${e(v.project)} · ${e(new Date(v.submitted).toLocaleDateString())}</small><h2><a href="${e(v.url)}">${e(v.title)} →</a></h2><p>${e(v.summary)}</p></section>`).join("") || "<p>You’re caught up. New submissions and revisions will appear here.</p>"}
  ${connectionCard(e, session.login, null, session.hasReviewAgent)}
+ ${settings.length ? `<h2>Accepted changes &amp; releases</h2>${settings.map((s) => `<p><a href="/p/${s.id}/releases">${e(s.project)} →</a></p>`).join("")}` : ""}
  <h2>Review alerts</h2><p>Enable either option for pending and future contributions. AI sends descriptions, reported test notes and changed file names to OpenAI. Patches and account details stay out.</p>
  ${settings
    .map(
@@ -74,6 +75,7 @@ export async function reviewPage({ main, session, e, post, match }) {
     const open = v.status === "review" && v.latest === v.version;
     desk.innerHTML = `${back}<p><a href="/p/${v.id}">${e(v.project)}</a> · ${e(new Date(v.submitted).toLocaleString())}</p><h1>${e(v.title)}</h1>
  ${!open ? `<section class="panel"><h2>${v.latest !== v.version ? "Earlier version" : "Decision recorded"}</h2><p>${e(v.review?.decision)} · ${e(v.review?.note)}</p>${v.latest !== v.version ? `<a href="/p/${v.id}/reviews/${v.latest}">Open latest version →</a>` : ""}</section>` : ""}
+ ${v.status === "accepted" && settings.length ? `<a class="primary" href="/p/${v.id}/releases">Prepare release →</a>` : ""}
  <section class="panel"><h2>Contributor’s proposal</h2><p>${e(v.summary)}</p>
  ${v.preview ? `<a target="_blank" rel="noopener noreferrer" href="${e(v.preview)}">Try external preview ↗</a>` : ""}
  ${v.pullRequest ? `<a target="_blank" rel="noopener noreferrer" href="${e(v.pullRequest)}"> View pull request ↗</a>` : ""}

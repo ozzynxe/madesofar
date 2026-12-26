@@ -2247,3 +2247,53 @@ dialog:has(.projectShare) {
 #teamAgent summary {
   margin-bottom: 6px;
 }
+.releases .releaseGroup,
+.releases .newRelease {
+  position: static;
+  max-height: none;
+  overflow-wrap: anywhere;
+  display: block;
+  margin: 20px 0;
+}
+.releases .releaseItem {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+  margin: 14px 0;
+}
+.releases .releaseItem h3 {
+  margin: 10px 0;
+}
+.releases :is(pre, code, p) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.releases pre {
+  max-height: 250px;
+  overflow: auto;
+}
+.releases button {
+  white-space: normal;
+  margin: 6px 6px 6px 0;
+}
+.releases summary {
+  cursor: pointer;
+  font-weight: 650;
+  margin: 12px 0;
+}
+.releases [role="status"]:not(:empty) {
+  padding: 12px;
+  background: #fff2a4;
+  border-radius: 8px;
+}
+.releases label {
+  display: block;
+  margin: 12px 0;
+}
+.releases .permission input {
+  width: auto;
+  margin-right: 8px;
+}

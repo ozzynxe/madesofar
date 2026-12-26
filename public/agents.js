@@ -1,5 +1,7 @@
 import { connectionCard, bindConnect } from "./pair.js";
 const permissions = {
+  "release:prepare":
+    "Record integration results and prepare private releases (also select collaboration read)",
   "source:stage":
     "Upload private ZIPs for your review without permission to publish",
   "collaboration:read":

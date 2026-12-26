@@ -336,8 +336,16 @@ export function collaboration({
       if (["apply", "start", "propose"].includes(op))
         social.access.track("applications", actor);
       if (op === "submit") social.access.track("submissions", actor);
-      if (op === "review" && body.decision === "accepted")
+      if (op === "review" && body.decision === "accepted") {
         social.access.response(id, p.owner, t.assignee, "accepted");
+        if (actor !== p.owner)
+          social.notify(
+            p.owner,
+            id,
+            "Ready to integrate · " + t.title + " · " + p.title,
+            actor,
+          );
+      }
       return { ok: true, ...extra };
     };
     const link = (k, change = false) => {

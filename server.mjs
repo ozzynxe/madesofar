@@ -1,3 +1,4 @@
+import { releaseTools } from "./releases.mjs";
 import { teams } from "./team.mjs";
 import { handoff } from "./handoff.mjs";
 import { referrals } from "./referrals.mjs";
@@ -105,7 +106,7 @@ social.access = access;
 
 const member = accounts(db),
   challengesFor = challenges();
-function save(key, owner, row, data, demoChanged = false) {
+function save(key, owner, row, data, demoChanged = false, quiet = false) {
   uploads.attach(key, owner, data);
   if (data.remix && !access.allowed(owner, "remix")) throw Error();
   if (!row) access.launch(key, owner, data);
@@ -121,7 +122,7 @@ function save(key, owner, row, data, demoChanged = false) {
       if (data.remix.id === pilot) trial.complete(owner, "remix", key);
     }
   }
-  social.update(key, owner, previous, data, demoChanged);
+  social.update(key, owner, previous, data, demoChanged, quiet);
   if (previous && !previous.sample) {
     const changed =
       demoChanged ||
@@ -227,7 +228,9 @@ const uploads = snapshots({
 });
 const grants = uploadGrants({ limited, sql, uploads });
 const source = sources({ sql, limited, creation });
+const releases = releaseTools({ db, sql, run, social, uploads, save });
 const agent = agents({
+  releases,
   reviews,
   uploads,
   source,
@@ -993,6 +996,11 @@ export const server = createServer(async (req, res) => {
       if (body.op === "invite" && limited("team:" + owner, 30, 3600000))
         return send({ error: "Please retry later." }, 429);
       return send(social.atomic(() => team.handle({ body, owner })));
+    }
+    if (action === "release") {
+      if (path !== "/api" || req.headers.origin !== base || !session?.owner)
+        return send({}, 403);
+      return send(social.atomic(() => releases.handle(session.owner, body)));
     }
     if (action === "creatorReviews") {
       if (path !== "/api" || req.headers.origin !== base || !session?.owner)

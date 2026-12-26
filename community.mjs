@@ -121,7 +121,7 @@ export function community(db, sql, run) {
     );
     run("DELETE FROM requests WHERE id=?", id);
   }
-  function update(id, owner, previous, data, demoChanged) {
+  function update(id, owner, previous, data, demoChanged, quiet = false) {
     data.created = previous?.created ?? (previous ? 0 : Date.now());
     data.updated = previous?.updated || 0;
     if (data.visibility !== "public" || !data.question) refund(id, owner);
@@ -141,7 +141,7 @@ export function community(db, sql, run) {
     )
       return;
     data.updated = Date.now();
-    if (data.visibility === "public") {
+    if (!quiet && data.visibility === "public") {
       const testers = sql("SELECT tester FROM testUpdates WHERE id=?", id);
       for (const { tester } of testers)
         notify(tester, id, data.title + " was updated after your test", owner);
