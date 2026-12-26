@@ -42,20 +42,32 @@ export function community(db, sql, run) {
             OR n.message GLOB 'Collaboration · @* sent a prototype for review · *')
       ) WHERE message GLOB 'Collaboration · *review · *'`);
     });
+  if (
+    !one("SELECT 1 FROM pragma_table_info('notices') WHERE name='feedbackRef'")
+  )
+    db.exec("ALTER TABLE notices ADD COLUMN feedbackRef TEXT");
   const account = (owner) => one("SELECT * FROM creators WHERE owner=?", owner);
   const slots = (id) =>
     one("SELECT slots FROM requests WHERE id=?", id)?.slots || 0;
   const reviewed = (id, owner) =>
     !!one("SELECT 1 FROM reviews WHERE id=? AND tester=?", id, owner);
-  function notify(recipient, id, message, actor, reviewVersion = null) {
+  function notify(
+    recipient,
+    id,
+    message,
+    actor,
+    reviewVersion = null,
+    feedbackRef = null,
+  ) {
     if (recipient === actor || recipient === "seed") return;
     run(
-      "INSERT INTO notices(recipient,id,message,created,reviewVersion) VALUES(?,?,?,?,?)",
+      "INSERT INTO notices(recipient,id,message,created,reviewVersion,feedbackRef) VALUES(?,?,?,?,?,?)",
       recipient,
       id,
       message,
       Date.now(),
       reviewVersion,
+      feedbackRef,
     );
   }
   function profile(handle, viewer) {
@@ -96,7 +108,7 @@ export function community(db, sql, run) {
         owner,
       ).map((x) => x.handle),
       notices: sql(
-        "SELECT seq,id,message,created,seen,reviewVersion FROM notices WHERE recipient=? ORDER BY seq DESC LIMIT 50",
+        "SELECT seq,id,message,created,seen,reviewVersion,feedbackRef FROM notices WHERE recipient=? ORDER BY seq DESC LIMIT 50",
         owner,
       ),
     };

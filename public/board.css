@@ -2094,3 +2094,109 @@ dialog:has(.projectShare) {
   background: none;
   border: 0;
 }
+.mission,
+.testerFollow {
+  background: #f6f7ff;
+  border-left: 3px solid #264ae7;
+  border-radius: 4px 12px 12px 4px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.mission ol {
+  padding-left: 22px;
+  margin: 8px 0;
+}
+.mission li::marker {
+  font-weight: 750;
+  color: #2544bb;
+}
+.mission small,
+.impactPage small {
+  display: block;
+  color: #575565;
+}
+.mission button,
+.testerFollow button,
+.followImpact {
+  margin-top: 10px;
+}
+.followImpact {
+  display: block;
+}
+.impactPage {
+  max-width: 740px;
+  margin: 24px auto 80px;
+  overflow-wrap: anywhere;
+}
+.impactPage h1 {
+  margin-top: 18px;
+}
+.impactCard {
+  margin: 18px 0;
+  position: static;
+  height: auto;
+  max-height: none;
+  display: block;
+}
+.impactCard h2 {
+  margin: 6px 0;
+}
+.impactCard p {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.impactCard .yourNote {
+  color: #5d586a;
+  padding-left: 14px;
+  border-left: 3px solid #e4dfd4;
+}
+.impactCard [role="alert"] {
+  color: #a22624;
+}
+.invitedTask {
+  outline: 3px solid #2444ec;
+  outline-offset: 3px;
+}
+.testerFollow label {
+  display: block;
+}
+.testerFollow input {
+  width: 100%;
+  margin-top: 6px;
+}
+.impactCard .studioActions {
+  flex-wrap: wrap;
+}
+.mission small,
+.impactPage small,
+.exchangeLayout .offer small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  background: transparent;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.impactPage .shareImpact,
+.testerFollow button,
+.impactPage .soft,
+.impactPage .primary {
+  white-space: normal;
+}
+.impactPage .shareImpact {
+  color: #2444d8;
+}
+.impactPage .numbers {
+  margin: 18px 0;
+}
+.details > div:first-child,
+.impactCard,
+.offer > div {
+  min-width: 0;
+}
+.impactCard .mission {
+  margin: 16px 0 0;
+}

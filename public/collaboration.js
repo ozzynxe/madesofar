@@ -481,5 +481,18 @@ export function boardUI({
       b.disabled = false;
     }
   };
-  refresh().catch((err) => (box.textContent = err.message));
+  refresh()
+    .then(() => {
+      const task = new URLSearchParams(location.search).get("task");
+      if (!task || location.hash !== "#collaboration") return;
+      const target = [...box.querySelectorAll("[data-task]")].find(
+        (x) => x.dataset.task === task,
+      );
+      if (!target) return;
+      for (let el = target; el && el !== box; el = el.parentElement)
+        if (el.matches("details")) el.open = true;
+      target.classList.add("invitedTask");
+      target.scrollIntoView({ block: "center" });
+    })
+    .catch((err) => (box.textContent = err.message));
 }

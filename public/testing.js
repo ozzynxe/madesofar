@@ -9,6 +9,9 @@ const marker = (pin) =>
     : "";
 export function testing(project, { post, e, i, openDemo, signed }) {
   const { id, mine, demo, url, title, inlinePreview } = project;
+  const key =
+    "msf-report:" + id + ":" + (project.mission?.version || "default");
+  let requested = project.mission?.requested;
   let eligible = signed && !mine && project.slots > 0 && !project.tested;
   const task =
     project.question ||
@@ -65,6 +68,13 @@ export function testing(project, { post, e, i, openDemo, signed }) {
       root.scrollIntoView({ block: "start" });
       privateButton.focus({ preventScroll: true });
     };
+  const begin = details.querySelector(".beginMission");
+  if (begin)
+    begin.onclick = () => {
+      selectPrivate(true);
+      root.scrollIntoView({ block: "start" });
+      privateButton.focus({ preventScroll: true });
+    };
   function store() {
     try {
       sessionStorage.setItem(key, JSON.stringify(draft));
@@ -83,7 +93,9 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     pin = null;
     draft = null;
     openedAt = null;
-    sessionStorage.removeItem(key);
+    try {
+      sessionStorage.removeItem(key);
+    } catch {}
   }
   function start() {
     if (!draft && !mine && !project.sample)
@@ -108,7 +120,14 @@ export function testing(project, { post, e, i, openDemo, signed }) {
     form = document.createElement("form");
     form.className = "testForm";
     form.innerHTML = `<div class="reportHead"><b>${e(title)}</b><span class="clock"></span><button type="button" aria-label="Discard test" class="discard">${i("x")}</button></div>
- <div class="task">${e(draft.task)}</div>
+ <div class="task">${e(draft.task)}${
+   project.mission
+     ? `<ol>${project.mission.steps
+         .split("\n")
+         .map((x) => "<li>" + e(x) + "</li>")
+         .join("")}</ol>`
+     : ""
+ }</div>
  <div class="testActions">${demo || inlinePreview ? `<button type="button" class="soft launch">${demo ? "Show demo" : "Show preview"}</button>` : ""}${!demo ? `<a class="soft" data-launch href="${e(url)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>` : ""}
  ${window.documentPictureInPicture ? '<button type="button" class="soft float">Float panel</button>' : ""}</div>
  <div class="hint guide">${inlinePreview ? "Use the preview or open the app in a new tab and add notes here." : demo ? "Test the demo on this page." : "Open the live app in another tab and return here to add notes."} Use sample data only.</div>
@@ -120,7 +139,8 @@ export function testing(project, { post, e, i, openDemo, signed }) {
  <div class="attachment"></div>
  <label>How did it go?<select name="outcome" required><option value="">Select an outcome</option><option>Completed</option><option>Got stuck</option><option>Stopped early</option></select></label>
  <input name="name" maxlength="40" aria-label="Tester name" placeholder="Name (optional)">
- <div class="hint">The creator can read this report and grant agents access to your notes, outcome and timing. Names and screenshots stay out of the agent API. Remove sensitive details first.</div>
+ <div class="hint">The creator can read this report and grant agents access to your notes, outcome and timing. Names and screenshots stay out of the agent API. Remove sensitive details first. Follow-ups are linked to your account or this browser.</div>
+ ${project.mission?.benefit && !requested && !mine ? (signed ? `<label class="exchangeCheck"><input type="checkbox" name="benefit"> Request the creator’s offer · ${e(project.mission.benefit)}</label>` : "<aside>Sign in before submitting to request the creator benefit.</aside>") : ""}
  ${eligible ? '<label class="exchangeCheck"><input type="checkbox" name="exchange" checked> Enter the exchange. If a slot is open, your rating counts toward your public stats.</label>' : ""}
  <div class="warning" role="status"></div><button class="primary submitTest">Send private report</button>`;
     work.replaceChildren(form);
@@ -320,15 +340,19 @@ export function testing(project, { post, e, i, openDemo, signed }) {
         await post("testReport", {
           id,
           ...draft,
+          offer: fields.benefit?.checked ? project.mission.version : undefined,
           exchange: !!fields.exchange?.checked,
           seconds: seconds(),
           image: shot,
           pin,
         });
         if (disposed) {
-          sessionStorage.removeItem(key);
+          try {
+            sessionStorage.removeItem(key);
+          } catch {}
           return;
         }
+        if (fields.benefit?.checked) requested = true;
         const exchanged = !!fields.exchange?.checked;
         if (exchanged) {
           eligible = false;
@@ -340,6 +364,13 @@ export function testing(project, { post, e, i, openDemo, signed }) {
         if (exchanged)
           work.querySelector("p").textContent =
             "You’ll receive a notification when the creator rates your report.";
+        if (!mine)
+          work
+            .querySelector(".task")
+            .insertAdjacentHTML(
+              "beforeend",
+              '<a class="followImpact" href="/impact">Follow your impact →</a>',
+            );
         work.querySelector("button").onclick = start;
       } catch (err) {
         warn(

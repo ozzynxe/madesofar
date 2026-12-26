@@ -1,3 +1,4 @@
+import { missionView, impactPage } from "./impact.js";
 import {
   ownershipBadge,
   verificationPanel,
@@ -159,6 +160,7 @@ function profile() {
  ]
    .map(([n, k]) => `<div><b>${n}</b>${k}</div>`)
    .join("")}</div>
+ ${community.recognition?.length ? '<h2 class="sectionTitle">Helped improve</h2>' + community.recognition.map((x) => `<a class="activity" href="/p/${x.id}">${e(x.title)} →</a>`).join("") : ""}
  ${contributions.length ? '<h2 class="sectionTitle">Accepted contributions (' + contributions.length + ")</h2>" + contributions.map((c) => `<a class="activity" href="/p/${c.id}#collaboration">${i("users")} ${e(c.project)} · ${e(c.title)} <span>${e(c.role)}</span></a>`).join("") : ""}
  <h2 class="sectionTitle">Public projects</h2><div class="grid">${projects.map(cardHTML).join("") || "<p>No public projects yet.</p>"}</div>
  ${
@@ -183,14 +185,19 @@ function profile() {
 function exchange() {
   const mine = list.filter((p) => p.mine && !p.sample);
   const queue = list.filter(
-    (p) => p.slots && !p.mine && !p.tested && p.visibility === "public",
+    (p) =>
+      (p.slots || p.mission) &&
+      !p.mine &&
+      !p.tested &&
+      p.visibility === "public" &&
+      !(p.mission?.requested && !p.slots),
   );
   main.innerHTML =
     mast("Exchange") +
-    `<div class="exchangeAccount">
+    `<div class="exchangeAccount"><a href="/impact">Your impact →</a>
  ${community.me ? '<div class="wallet">' + i("coins") + " " + community.credits + (community.credits === 1 ? " credit" : " credits") + " available</div>" : signIn()}${btn("tour", "How it works", "soft")}</div>
- <div class="exchangeLayout"><section><h2>Ready to test</h2><aside>One rewarded report per tester per project. Your notes stay private.</aside>
- ${queue.map((p) => `<div class="offer"><div class="mini">${preview(p)}</div><div><b>${e(p.title)}</b><p>${e(p.question)}</p><small>${p.slots} open · +1 if helpful</small></div><a class="soft" href="/p/${p.id}">View task ${i("arrow-right")}</a></div>`).join("") || '<div class="vacant">' + i("inbox") + "<b>No open tasks for you right now</b><p>New requests from other creators will appear here.</p>" + btn("Explore", "Browse projects", "soft") + "</div>"}
+ <div class="exchangeLayout"><section><h2>Ready to test</h2><aside>Earn one credit for a helpful Exchange report. Volunteer tests don’t use credits. Any creator offer is separate.</aside>
+ ${queue.map((p) => `<div class="offer"><div class="mini">${preview(p)}</div><div><b>${e(p.title)}</b><p>${e(p.mission?.steps.split("\n")[0] || p.question)}</p><small>${p.mission ? p.mission.minutes + " min · " : ""}${p.slots ? p.slots + " open · +1 if helpful" : "Volunteer test"}${p.mission?.benefit ? " · " + e(p.mission.benefit) : ""}</small></div><a class="soft" href="/p/${p.id}">View task ${i("arrow-right")}</a></div>`).join("") || '<div class="vacant">' + i("inbox") + "<b>No open tasks for you right now</b><p>New requests from other creators will appear here.</p>" + btn("Explore", "Browse projects", "soft") + "</div>"}
  </section><section class="panel"><h2>Request testers</h2><aside>Start with 3 credits. Reserve 1 credit per tester. Cancel any unfilled slots to get those credits back.</aside>
  ${
    !community.me
@@ -223,6 +230,11 @@ function exchange() {
   paint();
 }
 function noticeLink(n) {
+  if (n.message.startsWith("Your impact · "))
+    return "/impact#" + (n.feedbackRef || n.id);
+  if (n.message.startsWith("Tester update · "))
+    return "/p/" + n.id + "/manage?feedback=" + (n.feedbackRef || 1);
+
   if (
     n.id &&
     /^(New private test report for |A tester is waiting for your rating on |New comment on |New bug report on )/.test(
@@ -356,7 +368,10 @@ function render() {
         btn(
           v,
           i(["compass", "repeat-2", "bookmark", "folder"][n]) + v,
-          !homePage && location.pathname !== "/agents" && view === v
+          !homePage &&
+            location.pathname !== "/impact" &&
+            location.pathname !== "/agents" &&
+            view === v
             ? "selected"
             : "",
         ),
@@ -379,6 +394,8 @@ function render() {
     );
   $("nav .selected")?.setAttribute("aria-current", "page");
   active = list.find((p) => p.id === id());
+  if (location.pathname === "/impact")
+    return impactPage({ main, e, post, signed: !!session.login });
   const reviewMatch = location.pathname.match(
     /^\/p\/([a-f0-9-]{36})\/reviews\/([a-f0-9-]{36})$/,
   );
@@ -776,7 +793,7 @@ function detail(p) {
      ? "<aside>Interactive sample · Example creator and activity</aside>"
      : `<section class="testIntro">
  <div class="testLabel">${i("pencil")} Up next</div><strong>${e(p.question || "Try the main feature. What was easy, and where did you get stuck?")}</strong>
- <div class="tryMeta">${e([accessText(p), external ? "Opens in a new tab" : home ? "Uses your current session" : p.demo ? "Standalone demo" : new URL(demoUrl).hostname].filter(Boolean).join(" · "))}</div>
+ ${missionView(p, e)}<div class="tryMeta">${e([accessText(p), external ? "Opens in a new tab" : home ? "Uses your current session" : p.demo ? "Standalone demo" : new URL(demoUrl).hostname].filter(Boolean).join(" · "))}</div>
  <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Collaboration" : p.collaboration.enabled ? "Build with me" : "View team") + "</button>" : ""}</div><aside class="previewHint"></aside>
  <div id="reward"></div></section>`
  }
@@ -836,6 +853,8 @@ function detail(p) {
       editor,
       hasBoard,
     });
+  if (p.mission && $(".details .invitation"))
+    $(".testIntro").after($(".details .invitation"));
   if (requested && !direct)
     toast(
       "That invitation is no longer available. See the current options below.",
@@ -1324,6 +1343,11 @@ document.onsubmit = async (ev) => {
       $(".by button:last-child").innerHTML =
         i("message-circle") + active.comments.length;
 
+      if (!active.mine && !active.sample && !$(".followImpact"))
+        $("#feedback").insertAdjacentHTML(
+          "afterend",
+          '<a class="followImpact" href="/impact">Follow your impact →</a>',
+        );
       toast("Feedback posted");
     }
   } catch (err) {
@@ -1433,7 +1457,7 @@ document.onclick = async (ev) => {
       const u = community.me;
       dialog(
         "Creator profile",
-        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><a class="agentLink" href="/agents">Connect or manage agents →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
+        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/impact">Your impact →</a><a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><a class="agentLink" href="/agents">Connect or manage agents →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
       );
       return;
     }
@@ -1447,7 +1471,7 @@ document.onclick = async (ev) => {
         '" placeholder="Guest"></label><aside>Used for new projects and feedback in this browser.</aside><button class="primary">Save profile</button></form>';
       modal.insertAdjacentHTML(
         "beforeend",
-        '<section class="signin">' +
+        '<a class="agentLink" href="/impact">Your impact →</a><section class="signin">' +
           (session.login
             ? "Signed in as @" +
               e(session.login) +

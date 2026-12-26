@@ -118,6 +118,7 @@ try {
   await shot("mobile");
   await page.setViewportSize({ width: 1280, height: 940 });
   await shot("desktop");
+  assert.equal(await page.getAttribute(".reciprocal a", "href"), "/exchange");
   await page.click(".copyLink");
   assert.equal(await page.evaluate(() => window.copied), link);
   await page.click(".postX");

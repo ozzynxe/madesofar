@@ -21,6 +21,7 @@ import { collaboration } from "./collaboration.mjs";
 import { reviewTools } from "./reviews.mjs";
 import { agents } from "./agents.mjs";
 import { community } from "./community.mjs";
+import { impactTools } from "./impact.mjs";
 import { ownership } from "./ownership.mjs";
 import {
   asset,
@@ -98,7 +99,7 @@ if (origin)
 const access = commercial(db);
 const discovery = curation(db, limited);
 social.access = access;
-const studio = creatorTools({ db, sql, run, social, access, buttons });
+
 const member = accounts(db),
   challengesFor = challenges();
 function save(key, owner, row, data, demoChanged = false) {
@@ -200,6 +201,8 @@ const boards = collaboration({
     if (id === pilot) trial.complete(actor, kind, task);
   },
 });
+const impact = impactTools({ db, sql, run, social, boards });
+const studio = creatorTools({ db, sql, run, social, access, buttons, impact });
 const drafts = handoff({ db, sql, run, boards, social, limited });
 const creation = creations({ db, sql, run, social, landingPage });
 if (origin)
@@ -419,6 +422,7 @@ export const server = createServer(async (req, res) => {
                 path.startsWith("/@") ||
                 [
                   "/exchange",
+                  "/impact",
                   "/explore",
                   "/reviews",
                   "/agents",
@@ -508,6 +512,7 @@ export const server = createServer(async (req, res) => {
     )
       return send({
         ...social.state(owner, url.searchParams.get("community")),
+        recognition: impact.recognition(url.searchParams.get("community")),
         workDrafts: drafts.pending(owner),
       });
     if (path === "/api/admin") {
@@ -651,6 +656,7 @@ export const server = createServer(async (req, res) => {
           user.owner,
           owner,
         );
+        run("update impact set tester=? where tester=?", user.owner, owner);
         for (const table of ["projects", "comments", "actions"])
           run(
             "update or replace " + table + " set owner=? where owner=?",
@@ -747,6 +753,7 @@ export const server = createServer(async (req, res) => {
               availability: creation.status(id),
               remixes: creation.children(id),
               slots: social.slots(id),
+              mission: impact.mission(id, owner),
               collaboration:
                 creator && p.visibility === "public"
                   ? boards.summary(id, owner, p)
@@ -955,6 +962,22 @@ export const server = createServer(async (req, res) => {
         return send({}, 403);
       return send(
         await ownershipTools.handle({ body, owner, session, client }),
+      );
+    }
+    if (
+      [
+        "myImpact",
+        "receiveBenefit",
+        "deliverBenefit",
+        "inviteTester",
+        "shareImpact",
+        "retest",
+        "setMission",
+      ].includes(action)
+    ) {
+      if (path !== "/api" || req.headers.origin !== base) return send({}, 403);
+      return send(
+        social.atomic(() => impact.handle({ body, owner, session, field })),
       );
     }
     if (action === "creatorReviews") {
@@ -1323,6 +1346,7 @@ export const server = createServer(async (req, res) => {
           )
         )
           return false;
+        impact.track(id, report, owner, "report", row.owner, body.offer);
         buttons.event(id, owner, "feedback", report);
         access.response(id, row.owner, owner, "reports");
         run(
@@ -1407,19 +1431,22 @@ export const server = createServer(async (req, res) => {
           );
       }
     } else if (action === "comment") {
-      run(
-        "insert into comments values(?,?,?)",
-        id,
-        owner,
-        JSON.stringify({
-          name: field("name", 40) || "Guest",
-          reference: randomUUID(),
-          type: field("type", 30, true),
-          message: field("message", 1200, true),
-        }),
-      );
-      if (row.owner !== owner)
-        buttons.event(id, owner, "feedback", randomUUID());
+      const reference = randomUUID();
+      social.atomic(() => {
+        run(
+          "insert into comments values(?,?,?)",
+          id,
+          owner,
+          JSON.stringify({
+            name: field("name", 40) || "Guest",
+            reference,
+            type: field("type", 30, true),
+            message: field("message", 1200, true),
+          }),
+        );
+        impact.track(id, reference, owner, "comment", row.owner);
+      });
+      if (row.owner !== owner) buttons.event(id, owner, "feedback", reference);
       if (String(body.message).trim().length >= 20)
         access.response(id, row.owner, owner, "comments");
       else if (row.owner !== owner && row.owner !== "seed") {

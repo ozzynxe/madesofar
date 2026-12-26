@@ -38,6 +38,7 @@ export function published(main, p, { e, i, session, navigate, post }) {
  <button data-a="configure">Customize button</button>
  <textarea readonly aria-label="Agent instructions" hidden>${e(agent)}</textarea><span role="status"></span>
  ${!p.collaboration?.enabled ? `<p>${!session.login ? "Sign in to invite collaborators on a public project." : listed ? "Open collaboration from your dashboard to invite people to build with you." : "List the project publicly to invite collaborators."}</p>` : ""}</details>
+ <details class="guestSetup reciprocal"><summary>Want more people to test your app?</summary><p>${session.login ? "Try" : "Sign in and try"} another creator’s Exchange task. A helpful report earns a credit you can use to request a test on your own public project.</p><a href="/exchange">Find a test →</a> · <a href="${path}/manage">Create a test mission →</a></details>
  <div class="launchFooter"><button data-a="dismissNext">View project →</button><a href="${path}/manage">My dashboard →</a></div>
  </section>`;
   bindClaim(p);

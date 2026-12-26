@@ -1,3 +1,4 @@
+import { editMission, reviewActions, followUp } from "./impact.js";
 const date = (ts) =>
   new Date(ts).toLocaleDateString(undefined, {
     month: "short",
@@ -158,6 +159,8 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       ...data.comments.map((x) => ({ ...x, kind: "comment" })),
       ...data.reports.map((x) => ({ ...x, kind: "report" })),
     ];
+    const focus = new URLSearchParams(location.search).get("feedback");
+    // Keep original comment/report indices for updates, but put the requested item first in the dialog.
     if (!items.length) {
       open(
         "Waiting for feedback",
@@ -168,7 +171,7 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
     const box = open(
       agent ? "Prepare an agent brief" : "Review feedback",
       `
-   <p>${agent ? "Open comments are selected by default. Add private reports individually only if you trust your agent with their contents. Author fields and screenshots are omitted." : "Addressed comments and thanks are visible on the project. Report status stays private. Exchange ratings are separate."}</p>
+   <p>${agent ? "Open comments are selected by default. Add private reports individually only if you trust your agent with their contents. Author fields and screenshots are omitted." : "Addressed comments and thanks are visible on the project. Only the tester sees private follow-ups. Mark addressed to request a retest. Exchange ratings are separate."}</p>
    <div class="deskItems">${items
      .map((item, n) => {
        const comment = item.kind === "comment";
@@ -179,11 +182,18 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
          ? e(item.message)
          : item.notes.map((note) => e(note.text)).join("\n");
        return `<section class="deskItem"><label>${agent ? `<input type="checkbox" value="${n}" ${(previous ? previous.has(n) : comment && !item.addressed) ? "checked" : ""}>` : ""}<span><b>${summary}</b><span class="itemBody">${body}</span></span></label>
-     <div class="studioActions">${agent ? (item.addressed ? "Addressed" : "") : `<button class="soft resolve" data-index="${n}">${item.addressed ? "Reopen" : "Mark addressed"}</button>${comment ? `<button class="soft thanks" data-index="${n}" ${item.thanked ? "disabled" : ""}>${item.thanked ? "Thanked" : "Thank contributor"}</button>` : ""}`}</div></section>`;
+     ${agent ? "" : reviewActions(item, p, e, n)}<div class="studioActions">${agent ? (item.addressed ? "Addressed" : "") : `<button class="soft resolve" data-index="${n}">${item.addressed ? "Reopen" : "Mark addressed"}</button>${comment ? `<button class="soft thanks" data-index="${n}" ${item.thanked ? "disabled" : ""}>${item.thanked ? "Thanked" : "Thank contributor"}</button>` : ""}`}</div></section>`;
      })
      .join("")}</div>
    ${agent ? '<button class="primary prepareBrief">Preview brief</button>' : '<button class="primary agentNext">Send to my agent</button>'}`,
     );
+    if (!agent && focus) {
+      const target =
+        box.querySelectorAll(".deskItem")[
+          items.findIndex((x) => x.reference === focus)
+        ];
+      if (target) target.parentNode.prepend(target);
+    }
     if (agent) {
       box.querySelector(".prepareBrief").onclick = () => {
         const chosen = new Set(
@@ -206,6 +216,9 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       };
       return;
     }
+    for (const b of box.querySelectorAll("[data-item]"))
+      b.onclick = () =>
+        followUp(b, items[b.dataset.item], { api, status, open, refresh });
     box.querySelector(".agentNext").onclick = () => review(data, true);
     for (const b of box.querySelectorAll("[data-index]"))
       b.onclick = async () => {
@@ -218,6 +231,7 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
             kind: item.kind,
             reference: item.reference,
             thank,
+            change: row.querySelector(".changeText")?.value || "",
             addressed: !item.addressed,
           });
           const original =
@@ -237,6 +251,18 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
           row.querySelector(".resolve").textContent = result.addressed
             ? "Reopen"
             : "Mark addressed";
+          if (!thank && item.impact) {
+            item.impact.change = result.addressed
+              ? row.querySelector(".changeText")?.value ||
+                "The creator marked your feedback as addressed."
+              : null;
+            item.impact.verdict = null;
+            const follow = row.querySelector(".testerFollow");
+            follow.outerHTML = reviewActions(item, p, e, b.dataset.index);
+            for (const action of row.querySelectorAll("[data-item]"))
+              action.onclick = () =>
+                followUp(action, item, { api, status, open, refresh });
+          }
           if (thank) b.textContent = "Thanked";
           status(
             box,
@@ -274,7 +300,15 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
  <p class="deskHint"></p>
  <details class="deskTools"><summary>App button and results</summary> <div class="installNext"><button class="primary" data-a="configure">Add to your app →</button><details><summary>Button results · 30 days</summary><dl class="deskStats buttonStats"></dl><small>Visitors followed a button link. Starts count people who copied remix instructions. Submissions and public remixes count after a visit. Returning contributors participated on multiple UTC days. Links may be forwarded.</small></details></div>
 </details>
- <div class="studioActions"><button class="primary invite" data-a="shareProject">${i("share-2")} Share project</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
+ <div class="studioActions"><button class="primary invite" data-a="shareProject">${i("share-2")} Share project</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft missionEdit">${p.mission ? "Edit test mission" : "Create test mission"}</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
+  host.querySelector(".missionEdit").onclick = () =>
+    editMission(p, {
+      api,
+      open,
+      status,
+      e,
+      signed: p.ownership?.level !== "guest",
+    });
   host.querySelector(".addUpdate").onclick = () => update();
   for (const [cls, mode] of [
     ["reviewDesk", "review"],
@@ -294,7 +328,9 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       }
     };
   }
-  refresh().catch(() => {
+  refresh(
+    new URLSearchParams(location.search).has("feedback") ? "review" : "",
+  ).catch(() => {
     host.querySelector(".deskStats").textContent =
       "Could not load results. Try Refresh.";
   });

@@ -237,7 +237,7 @@ try {
   );
   await select(".testForm [name=outcome]").selectOption("Completed");
   await select(".submitTest").click();
-  await select(".workbench .task").waitFor();
+  await select(".workbench .task").filter({ hasText: "Report sent" }).waitFor();
   assert.equal(await select(".comment").count(), 1);
   assert.ok(
     !(await select(".comment").innerText()).includes("Private observations"),

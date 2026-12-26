@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-export function creatorTools({ db, sql, run, social, access, buttons }) {
+export function creatorTools({
+  db,
+  sql,
+  run,
+  social,
+  access,
+  buttons,
+  impact,
+}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projectUpdates(id TEXT, entry TEXT PRIMARY KEY, created INTEGER, message TEXT);
     CREATE INDEX IF NOT EXISTS updateOrder ON projectUpdates(id,created DESC);
@@ -63,7 +71,10 @@ export function creatorTools({ db, sql, run, social, access, buttons }) {
       const comments = sql(
         "SELECT data FROM comments WHERE id=? ORDER BY rowid DESC",
         id,
-      ).map((c) => JSON.parse(c.data));
+      ).map((c) => {
+        const item = JSON.parse(c.data);
+        return { ...item, impact: impact?.detail(id, item.reference) };
+      });
       const reports = sql(
         "SELECT report,data FROM reports WHERE id=? ORDER BY rowid DESC",
         id,
@@ -71,6 +82,7 @@ export function creatorTools({ db, sql, run, social, access, buttons }) {
         const { outcome, notes, addressed, task } = JSON.parse(r.data);
         return {
           reference: r.report,
+          impact: impact?.detail(id, r.report),
           outcome,
           notes: notes.map((n) => ({ kind: n.kind, text: n.text })),
           addressed,
@@ -160,7 +172,17 @@ export function creatorTools({ db, sql, run, social, access, buttons }) {
               owner,
             );
           }
-        } else data.addressed = body.addressed;
+        } else {
+          data.addressed = body.addressed;
+          if (impact)
+            impact.addressed(
+              id,
+              ref,
+              body.addressed,
+              field("change", 300),
+              row,
+            );
+        }
         run(
           "UPDATE " +
             (comment ? "comments" : "reports") +
