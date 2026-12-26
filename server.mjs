@@ -1,3 +1,4 @@
+import { handoff } from "./handoff.mjs";
 import { referrals } from "./referrals.mjs";
 import { invitationTrial, pilot } from "./invitations.mjs";
 import { creatorTools } from "./creator.mjs";
@@ -162,6 +163,7 @@ const boards = collaboration({
     if (id === pilot) trial.complete(actor, kind, task);
   },
 });
+const drafts = handoff({ db, sql, run, boards, social, limited });
 const creation = creations({ db, sql, run, social, landingPage });
 if (origin)
   setInterval(
@@ -234,6 +236,7 @@ function projectHead(project, url) {
 }
 const types = {
   md: "text/plain; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
   html: "text/html",
   css: "text/css",
   js: "text/javascript",
@@ -307,6 +310,11 @@ export const server = createServer(async (req, res) => {
       source.publicApi(path, url, base, send, client)
     )
       return;
+    const draftPath = path.match(
+      /^\/api\/v1\/contribution-drafts\/([a-f0-9-]{36})$/,
+    );
+    if (draftPath && req.method === "POST")
+      return send(await drafts.receive(req, draftPath[1], client), 201);
     const oneTime = path.match(/^\/api\/v1\/uploads\/([a-f0-9-]{36})$/);
     if (
       oneTime &&
@@ -574,7 +582,10 @@ export const server = createServer(async (req, res) => {
           user.login,
         );
         access.register(user.owner);
-        if (!session) buttons.login(owner, user.owner);
+        if (!session) {
+          buttons.login(owner, user.owner);
+          drafts.login(owner, user.owner);
+        }
         if (!session)
           trial.login(
             owner,
@@ -731,6 +742,10 @@ export const server = createServer(async (req, res) => {
       )
     )
       return send(grants.handle(body, session?.owner, client, base));
+    if (["beginWork", "discardWork", "readWork", "sendWork"].includes(action)) {
+      if (req.headers.origin !== base || path !== "/api") return send({}, 403);
+      return send(drafts.browser({ body, owner, session, client }));
+    }
     if (action === "button") {
       if (
         req.headers.origin !== base ||
@@ -1267,6 +1282,7 @@ export const server = createServer(async (req, res) => {
           "snapshots",
           "projectTraffic",
           "buttonEvents",
+          "workDrafts",
           "projectUpdates",
           "comments",
           "actions",

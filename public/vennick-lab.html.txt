@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vennick · Local development</title>
+<style>body{margin:0;background:#f8f7f3;color:#242422}main{max-width:930px;margin:auto;padding:24px 16px}.lab{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}.lab b{color:#4736ac}.lab button,.lab select{padding:9px;border:1px solid #ccc;border-radius:8px;background:white}#work.nw-app{display:block;min-height:0;background:var(--nw-panel);margin-top:18px;border-radius:14px}#work select{max-width:100%}#work p{overflow-wrap:anywhere}</style>
+</head>
+<body><main><div class="lab"><b>Vennick · Local development</b>
+<label>Scenario <select id="scenario"><option value="terms">Payment and liability</option><option value="same">Matching drafts</option><option value="legacy">Older draft</option></select></label>
+<button id="reset">Reset</button></div>
+<p style="margin-top:12px">Fictional parties and contracts. Nothing is sent or saved.</p>
+<div id="work" class="nw-app"></div></main>
+<script type="module">
+import {createElement} from "react";
+import {createRoot} from "react-dom/client";
+import {NegotiationRounds} from "./src/pages/NegotiationRounds.tsx";
+import "./src/globals.css";
+import "./src/pages/negotiation-workspace.css";
+const root=createRoot(document.querySelector("#work"));
+const selector=document.querySelector("#scenario");
+let revision=0;
+function draw(){
+ const clauses=(days,limit)=>[
+ {id:"payment",title:"Payment terms",text:"Payment is due within "+days+" days of invoice."},
+ {id:"liability",title:"Limit of liability",text:"Liability is capped at €"+limit+"."},
+ {id:"term",title:"Duration",text:"The support agreement runs for one year."}
+ ];
+ const initial=clauses(14,"12,000"),a=clauses(21,"12,000"),b=selector.value==="same"?a:clauses(30,"24,000");
+ const offer=(id,party,day,previous,next)=>({id,party,created_at:"2026-03-0"+day+"T09:00:00Z",changes:Object.fromEntries(next.filter((c,i)=>c.text!==previous[i].text).map(c=>[c.id,c.text])),before:Object.fromEntries(previous.map(c=>[c.id,c.text])),clauses:next,status:day===1?"received":"proposed",rationale:day===1?"Allow one more week for payment.":selector.value==="same"?"Keep the terms unchanged.":"Request a longer payment period and a higher cap."});
+ const proposals={a:offer("a","supplier",1,initial,a),b:offer("b","customer",2,a,b)};
+ if(selector.value==="legacy")delete proposals.b.clauses;
+ root.render(createElement(NegotiationRounds,{key:++revision,proposals,initial,current:b,partyNames:{supplier:"Northwind Studio",customer:"Juniper Works"}}));
+}
+selector.onchange=draw;
+document.querySelector("#reset").onclick=()=>{selector.value="terms";draw()};
+draw();
+</script></body></html>

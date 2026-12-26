@@ -1,3 +1,4 @@
+import { starters } from "./build.mjs";
 const labels = {
   proposed: "Idea for review",
   open: "Available",
@@ -170,6 +171,7 @@ export function boardUI({
     board = await res.json();
     p.collaboration = {
       ...p.collaboration,
+      starters: board.starters,
       enabled: board.enabled,
       instant: board.instant,
       prototypes: board.prototypes,
@@ -181,10 +183,10 @@ export function boardUI({
  ${
    p.mine
      ? `<p>${board.enabled ? (board.instant ? "Anyone signed in can start available tasks or their own idea. You review each submission." : "Review applications and proposals before work begins.") : "Invite people to propose an improvement or pick a task. Pausing keeps existing work active."}</p>
- <div class="workRow">${button("settings", board.enabled ? "Pause collaboration" : "Open to collaboration", "", board.enabled ? "soft" : "primary")}${board.enabled ? button("create", "Post opportunity", "", "primary") : ""}</div>
+ <div class="workRow">${button("settings", board.enabled ? "Pause collaboration" : "Open to collaboration", "", board.enabled ? "soft" : "primary")}${board.enabled ? button("create", "Post opportunity", "", "primary") + button("starters", "Choose starter ideas") : ""}</div>
  ${board.enabled ? (board.base ? `<div class="workRow">${button("instant", board.instant ? "Require approval" : "Allow immediate starts")}<small>One contributor per task. No access to deployment or private data.</small></div>` : "<aside>Connect openly licensed source to allow immediate starts and direct code submissions.</aside>") : ""}`
      : board.enabled
-       ? `<div class="buildIntro"><b>Have an idea of your own?</b><p>${board.instant ? "Get the source and build with your agent. No GitHub account needed." : "Suggest a change and wait for the creator’s approval."}</p>${signed ? button("propose", "Propose an improvement", "", "primary") : '<a href="/signin" class="joinLogin primary">Sign in to contribute →</a>'}</div>`
+       ? `<div class="buildIntro"><a class="primary" href="/p/${p.id}#build">Start with an idea →</a><p>Prefer to work manually?</p><p>${board.instant ? "Get the source and build with your agent. No GitHub account needed." : "Suggest a change and wait for the creator’s approval."}</p>${signed ? button("propose", "Propose an improvement", "", "primary") : '<a href="/signin" class="joinLogin soft">Sign in to contribute →</a>'}</div>`
        : ""
  }
  ${board.enabled && board.base ? button("starter", "Get the build package") : ""}
@@ -211,6 +213,31 @@ export function boardUI({
     b.disabled = true;
     try {
       if (op === "refresh") return await refresh();
+      if (op === "starters") {
+        const options = starters(p);
+        dialog(
+          "Choose starter ideas",
+          `<form id="starterForm"><p>People who click your button can pick one of these public ideas or write their own. Leave a line empty to remove it.</p>${[0, 1, 2].map((n) => `<label>Idea ${n + 1}<textarea maxlength="180">${e(options[n])}</textarea></label>`).join("")}<button class="primary">Save ideas</button><div role="alert"></div></form>`,
+        );
+        const form = modal.querySelector("#starterForm");
+        form.onsubmit = async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          try {
+            await save({
+              op: "starters",
+              starters: Array.from(form.querySelectorAll("textarea"), (el) =>
+                el.value.trim(),
+              ).filter(Boolean),
+            });
+            modal.close();
+            tell("Starter ideas saved");
+          } catch (err) {
+            form.querySelector("[role=alert]").textContent = err.message;
+          }
+        };
+        return;
+      }
       if (op === "starter")
         return guide({
           title: board.title,

@@ -217,6 +217,7 @@ try {
           .context()
           .grantPermissions(["clipboard-read", "clipboard-write"]);
         await page.goto(links[arm]);
+        if (arm === "improve") await page.click(".advancedBoard");
         if (arm === "remix") {
           await page.click("#copyPlan");
           await page.waitForSelector(".remixDialog [role=status]:not(:empty)");
@@ -282,6 +283,7 @@ try {
           summary = "Compare a sample offer",
           criteria = "Try a lower limit";
         if (arm === "improve") {
+          if (!buttons) await page.click(".advancedBoard");
           await page.click("[data-op=propose]");
           await fill("#workForm", { title, objective: summary, criteria });
           await page.click("dialog [data-a=close]");

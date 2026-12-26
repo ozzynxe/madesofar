@@ -317,6 +317,7 @@ try {
       button,
     );
     await worker.goto(button);
+    await worker.click(".advancedBoard");
   } else {
     await worker.goto(projectURL);
     await worker.click(".links .improve");

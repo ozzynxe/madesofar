@@ -1,3 +1,4 @@
+import { buildPage } from "./build.mjs";
 import { landing, configure, embed, invitations, house } from "./embed.mjs";
 import { sharing } from "./sharing.mjs";
 import { projectStudio, recognition } from "./studio.mjs";
@@ -609,6 +610,20 @@ function detail(p) {
     requested && invitations(p).includes(requested) ? requested : "";
   if (direct && referral && !p.mine && !p.sample)
     post("button", { id: p.id, event: "visit" }).catch(() => {});
+  if (
+    !p.mine &&
+    !p.sample &&
+    p.visibility === "public" &&
+    ((p.collaboration?.enabled &&
+      (direct === "improve" ||
+        direct === "team" ||
+        location.hash === "#build")) ||
+      /^#work=[a-f0-9-]{36}$/.test(location.hash))
+  ) {
+    post("activity", { id: p.id, event: "projectVisit" }).catch(() => {});
+    dispose = buildPage(p, { main, e, post, signed: !!session.login });
+    return;
+  }
   const demoUrl = p.demoInfo?.url || p.url;
   const home = !p.demo && isHome(demoUrl, location.origin);
   const external = p.demoInfo?.mode === "external";
@@ -712,7 +727,8 @@ function detail(p) {
     toast(
       "That invitation is no longer available. See the current options below.",
     );
-  if (direct === "feedback") $(".links [data-a=feedback]")?.click();
+  if (direct === "feedback" || location.hash === "#give-feedback")
+    $(".links [data-a=feedback]")?.click();
   if (p.sample) play(p.id);
   if (p.mine) insights(p);
   if (!p.sample) {
@@ -1450,6 +1466,15 @@ setInterval(() => {
 if (location.search === "?signin=failed") {
   toast("Could not sign in. Try again.");
   history.replaceState(null, "", "/");
+}
+const buildReturn = sessionStorage.getItem("buildReturn");
+if (
+  location.pathname === "/" &&
+  buildReturn &&
+  /^[a-f0-9-]{36}$/.test(buildReturn)
+) {
+  sessionStorage.removeItem("buildReturn");
+  if (session.login) location.replace("/p/" + buildReturn + "#build");
 }
 const join = sessionStorage.getItem("joinProject");
 if (location.pathname === "/" && join && /^[a-f0-9-]{36}$/.test(join)) {

@@ -369,7 +369,7 @@ export function creationSections(
       if (!k) return;
       if (test) track(k === first);
       if (k === "remix") remixDialog(p, { dialog, e, editor, post });
-      if (k === "improve") show("collaboration", true);
+      if (k === "improve") location.assign("/p/" + p.id + "#build");
       if (k === "prototype") prototype();
     };
   }

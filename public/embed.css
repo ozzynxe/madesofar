@@ -401,3 +401,155 @@
     font-size: 12px;
   }
 }
+.ideaPage {
+  max-width: 760px;
+  margin: 42px auto;
+  overflow-wrap: anywhere;
+}
+.ideaPage .ideaBrand {
+  font-weight: 700;
+  color: #5a5a51;
+}
+.ideaPage a:not(.primary) {
+  color: var(--purple);
+  font-weight: 700;
+}
+.ideaHero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ideaHero .runner {
+  display: block;
+  position: static;
+  width: 27%;
+  flex-shrink: 0;
+  height: auto;
+  transform: none;
+}
+.ideaPage h1 {
+  font-size: clamp(34px, 4.7vw, 57px);
+  font-weight: 950;
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  margin: 19px 0 26px;
+}
+.ideaPage h1 span {
+  background: linear-gradient(
+    transparent 70%,
+    #ffe25f 70%,
+    #ffe25f 94%,
+    transparent 94%
+  );
+}
+.ideaPage #ideaForm {
+  display: grid;
+  gap: 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 15px;
+  box-shadow: 4px 4px var(--ink);
+  background: #fffef9;
+  padding: 24px;
+}
+.ideaPage #ideaForm label,
+.ideaPage h2 {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.ideaPage textarea {
+  background: white;
+  border: 1px solid #93938b;
+  padding: 15px;
+  line-height: 1.4;
+  font-size: 17px;
+  width: 100%;
+  margin: 0;
+}
+.ideaPage p,
+.ideaPage blockquote {
+  margin: 14px 0 18px;
+  font-size: 17px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.ideaPage .primary {
+  display: inline-flex;
+  justify-content: center;
+  padding: 15px 20px;
+  font-size: 17px;
+  white-space: normal;
+  height: auto;
+}
+.ideaPage #ideaForm p {
+  font-size: 15px;
+  color: #53544c;
+  margin: 0;
+}
+.ideaPage .starters {
+  margin-top: 34px;
+}
+.starters button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 14px 0;
+  white-space: normal;
+  height: auto;
+}
+.starters button span,
+.starters button:hover {
+  color: var(--purple);
+}
+.ideaPage blockquote {
+  background: var(--yellow);
+  padding: 17px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+.ideaPage pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 350px;
+  background: white;
+  padding: 10px;
+}
+.ideaPage details {
+  margin-top: 15px;
+}
+.ideaPage summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.workButtons,
+.otherRoutes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+.otherRoutes {
+  margin-top: 34px;
+  font-size: 15px;
+}
+.ideaPage [role="alert"] {
+  color: #a53625;
+}
+@media (max-width: 600px) {
+  .ideaPage {
+    margin: 24px auto;
+  }
+  .ideaPage #ideaForm {
+    padding: 16px;
+  }
+  .ideaHero .runner {
+    width: 24%;
+  }
+  .ideaPage .primary {
+    padding: 13px;
+    font-size: 16px;
+  }
+}

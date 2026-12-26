@@ -13,6 +13,6 @@ USER node
 CMD ["node","renderer.mjs"]
 
 FROM base AS web
-COPY referrals.mjs invitations.mjs upload-grants.mjs objects.mjs snapshots.mjs server.mjs creator.mjs curation.mjs commercial.mjs signin.mjs creations.mjs source.mjs collaboration.mjs agents.mjs community.mjs services.mjs ./
+COPY handoff.mjs referrals.mjs invitations.mjs upload-grants.mjs objects.mjs snapshots.mjs server.mjs creator.mjs curation.mjs commercial.mjs signin.mjs creations.mjs source.mjs collaboration.mjs agents.mjs community.mjs services.mjs ./
 COPY public ./public
 CMD ["node","--max-old-space-size=150","server.mjs"]

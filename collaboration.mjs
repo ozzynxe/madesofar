@@ -123,6 +123,7 @@ export function collaboration({ db, sql, run, social, onSubmission }) {
     const board = read(id);
     return {
       enabled: board.enabled,
+      starters: board.starters,
       instant: instant(board, p),
       prototypes: prototypes(board, p),
       open: board.enabled
@@ -246,12 +247,13 @@ export function collaboration({ db, sql, run, social, onSubmission }) {
             "No open source is connected. Only use explicitly authorized materials and provide a hosted HTTPS preview.",
           ],
       enabled: board.enabled,
+      starters: board.starters,
       instant: instant(board, p),
       prototypes: prototypes(board, p),
       tasks,
     };
   }
-  function mutate(id, actor, body) {
+  function mutate(id, actor, body, combined = false) {
     const fail = (message, status = 400) => {
       throw Object.assign(Error(message), { collaborationError: status });
     };
@@ -323,6 +325,18 @@ export function collaboration({ db, sql, run, social, onSubmission }) {
       "propose",
     ].includes(op);
     if ((mine && contributor) || (!mine && !contributor)) deny();
+    if (op === "starters") {
+      if (
+        !Array.isArray(body.starters) ||
+        body.starters.length > 3 ||
+        body.starters.some(
+          (s) => typeof s !== "string" || !s.trim() || s.length > 180,
+        )
+      )
+        fail("Choose up to three ideas of 180 characters each.");
+      board.starters = body.starters.map((s) => s.trim());
+      return finish({ starters: board.starters });
+    }
     if (op === "settings") {
       if (typeof body.enabled !== "boolean")
         fail("Choose whether to accept applications.");
@@ -407,7 +421,7 @@ export function collaboration({ db, sql, run, social, onSubmission }) {
         onSubmission?.(id, actor, "prototype", task);
         return finish({ task });
       }
-      if (proposed)
+      if (proposed && !combined)
         notify(
           p.owner,
           "@" +
