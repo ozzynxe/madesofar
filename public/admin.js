@@ -50,6 +50,14 @@ function content(data) {
   ${stat("Projects now", count(data.projects), count(data.listed) + " public · " + count(data.projects - data.listed) + " unlisted")}
   ${stat("Estimated usage cost", money(cost), "AI and sign-in email only")}
   </div>
+  ${
+    data.invitations
+      ? `<section class="pane"><h2>Vennick invitation test</h2>
+ <small>Visitors grouped by the first invitation featured on Vennick’s page during the selected period. They can choose any route. Each column counts distinct visitors.</small>
+ <div style="overflow:auto"><table><thead><tr><th>Featured invitation</th><th>Saw it</th><th>Clicked it</th><th>Completed any</th><th>Remixed</th><th>Contributed</th><th>Prototyped</th><th>Repeated</th></tr></thead><tbody>${data.invitations.map((row) => `<tr><td>${{ remix: "Make your own version", improve: "Help me improve this", prototype: "Show me a better way" }[row.variant]}</td>${["shown", "clicked", "completed", "remix", "improve", "prototype", "repeated"].map((k) => "<td>" + count(row[k]) + "</td>").join("")}</tr>`).join("")}</tbody></table></div>
+ <small>Within 30 days of first view, a public remix, submitted improvement or prototype counts as a completion. Repeats require a different project or task. Revisions and private builds don’t count. Links are not verified as working. Recent visitors have had less time to finish.</small></section>`
+      : ""
+  }
   <div class="pairing">
   <section class="pane highlight"><h2>Feedback within seven days</h2>
   <strong class="value">${c.mature ? Math.round((c.reached * 100) / c.mature) + "%" : "Awaiting a full week"}</strong>

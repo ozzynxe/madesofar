@@ -103,7 +103,14 @@ function instant(board, p) {
   );
 }
 
-export function collaboration({ db, sql, run, social }) {
+export function collaboration({
+  db,
+  sql,
+  run,
+  social,
+  onSubmission,
+  prototypeProject,
+}) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY,data TEXT NOT NULL)",
   );
@@ -291,7 +298,26 @@ export function collaboration({ db, sql, run, social }) {
         social.access.response(id, p.owner, t.assignee, "accepted");
       return { ok: true, ...extra };
     };
+    const link = (k, change = false) => {
+      const raw = field(k, 2048, k === "pullRequest" || !!change);
+      if (!raw) return "";
+      let url;
+      try {
+        url = new URL(raw);
+      } catch {
+        fail("Enter a valid HTTPS link.");
+      }
+      if (
+        url.protocol !== "https:" ||
+        url.username ||
+        url.password ||
+        url.href.length > 2048
+      )
+        fail("Use an HTTPS link without credentials.");
+      return url.href;
+    };
     const contributor = [
+      "prototype",
       "apply",
       "withdraw",
       "submit",
@@ -313,8 +339,13 @@ export function collaboration({ db, sql, run, social }) {
       board.enabled = body.enabled;
       return finish();
     }
-    if (op === "create" || op === "propose") {
-      const proposed = op === "propose";
+    if (op === "create" || op === "propose" || op === "prototype") {
+      const prototype = op === "prototype";
+      if (prototype)
+        requireState(
+          id === prototypeProject && p.source?.remixable && instant(board, p),
+        );
+      const proposed = op !== "create";
       requireState(
         board.enabled &&
           board.tasks.filter((t) => !!t.proposed === proposed).length < 100,
@@ -334,7 +365,11 @@ export function collaboration({ db, sql, run, social }) {
       board.tasks.unshift({
         task,
         title: field("title", 90),
-        role: proposed ? "Contributor" : field("role", 50),
+        role: prototype
+          ? "Prototype"
+          : proposed
+            ? "Contributor"
+            : field("role", 50),
         objective: field("objective", 1000),
         criteria: field("criteria", 1000),
         constraints: field("constraints", 600, true),
@@ -353,6 +388,25 @@ export function collaboration({ db, sql, run, social }) {
           : [],
         versions: [],
       });
+      if (prototype) {
+        const t = board.tasks[0],
+          preview = link("preview");
+        if (new URL(p.url).href === preview)
+          fail("Use a link to your own working preview.");
+        t.status = "review";
+        t.versions.push({
+          version: randomUUID(),
+          preview,
+          pullRequest: "",
+          summary: field("summary", 1200),
+          submitted: Date.now(),
+        });
+        social.access.track("applications", actor);
+        social.access.track("submissions", actor);
+        notify(p.owner, "@" + handle(actor) + " sent a prototype for review");
+        onSubmission?.(id, actor, "prototype", task);
+        return finish({ task });
+      }
       if (proposed)
         notify(
           p.owner,
@@ -479,32 +533,15 @@ export function collaboration({ db, sql, run, social }) {
           body.patch,
         );
       }
-      const link = (k) => {
-        const raw = field(k, 2048, k === "pullRequest" || !!change);
-        if (!raw) return "";
-        let url;
-        try {
-          url = new URL(raw);
-        } catch {
-          fail("Enter a valid HTTPS link.");
-        }
-        if (
-          url.protocol !== "https:" ||
-          url.username ||
-          url.password ||
-          url.href.length > 2048
-        )
-          fail("Use an HTTPS link without credentials.");
-        return url.href;
-      };
       t.versions.push({
         change,
         version,
-        preview: link("preview"),
+        preview: link("preview", !!change),
         pullRequest: link("pullRequest"),
         summary: field("summary", 1200),
         submitted: Date.now(),
       });
+      if (t.versions.length === 1) onSubmission?.(id, actor, "improve", t.task);
       t.status = "review";
       tell(p.owner, "Contribution ready for review");
       return finish({ version });

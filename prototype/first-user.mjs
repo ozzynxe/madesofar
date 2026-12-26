@@ -455,9 +455,9 @@ try {
   await close();
   await guest.close();
   await visit("/");
-  await click(".browseBoard");
+  await click("[data-a=exploreProjects]");
   assert.equal(await el("#creations:focus").count(), 1);
-  await click(".welcome .primary");
+  await click(".welcome [data-a=publish]");
   await el("#editor [name=url]").waitFor();
   await close();
 

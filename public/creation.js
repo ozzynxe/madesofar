@@ -90,14 +90,14 @@ export function remixDialog(p, { dialog, e, editor }) {
   const s = p.source;
   if (!s?.remixable || p.visibility !== "public") return;
   dialog(
-    "Remix " + e(p.title),
+    "Make your own version of " + e(p.title),
     `<section class="remixDialog">
  <aside>Start an independent creation from version ${s.revision.slice(0, 8)} by @${e(p.handle)}. Preserve attribution and review the <a href="${e(s.licenseUrl)}" target="_blank" rel="noreferrer">${e(s.license)} license ↗</a>.</aside>
  <label>What would you like to create?<textarea maxlength="600" placeholder="Adapt this for my team…" id="idea"></textarea></label>
  <button class="primary" id="copyPlan">Copy instructions for my agent</button>
  <div role="status"></div><details><summary>View instructions</summary><textarea aria-label="Agent instructions" readonly></textarea></details>
- <aside>Your agent builds a separate version. Once you have a working URL, use the publishing link in the instructions or start here.</aside>
- <button class="soft" id="launchRemix">Publish my version</button></section>`,
+ <aside>Keep your version private or share a working link with credit to the creator. <a href="${e(s.archive || s.repository + "/tree/" + s.revision)}" target="_blank" rel="noreferrer">Get source ↗</a></aside>
+ <button class="soft" id="launchRemix">Share my version</button></section>`,
   );
   const box = document.querySelector(".remixDialog"),
     idea = box.querySelector("#idea"),
@@ -168,16 +168,75 @@ export function accessText(p) {
     .filter(Boolean)
     .join(" · ");
 }
-export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
-  const controls = left.querySelector(".links");
-  const source = left.querySelector(".sourcePanel");
-  if (p.visibility === "public" && p.source?.remixable) {
-    const remix = document.createElement("button");
-    remix.className = "soft remixNow";
-    remix.innerHTML = i("git-fork") + "Remix";
-    remix.onclick = () => remixDialog(p, { dialog, e, editor });
-    controls.append(remix);
+function prototypeDialog(p, { dialog, e, signed, post }, review) {
+  const plan =
+    "Build an independent working prototype for a simpler negotiation experience using fictional data. Let me set a limit and see what happens when an offer crosses it. Work from scratch without using Vennick source, branding, accounts or real documents. Show a local preview, test both outcomes and ask before deploying or spending money.";
+  dialog(
+    "Show me a better way",
+    `<p>Build a small alternative to one part of ${e(p.title)}. No source download needed.</p>
+ <label>Try this with your agent<textarea readonly rows="5">${e(plan)}</textarea></label>
+ <button class="soft" id="copyPrototype">Copy instructions</button>
+ <aside>Send a working link for review. Only you, the creator and authorized agents can see the submission here before acceptance. Anyone with the external link may have access. Use sample data. If accepted, your title, description, test steps and credit become public.</aside>
+ ${
+   signed
+     ? `<form id="prototypeForm"><label>Name your prototype<input required name="title" maxlength="90"></label>
+ <label>What works better?<textarea required name="summary" maxlength="1000"></textarea></label>
+ <label>How can I try it?<textarea required name="criteria" maxlength="1000"></textarea></label>
+ <label>Working preview<input required type="url" name="preview" placeholder="https://" maxlength="2048"></label>
+ <button class="primary">Send prototype for review</button><div role="alert"></div></form>`
+     : '<a class="primary" id="signPrototype" href="/signin">Sign in to send a prototype</a>'
+ }`,
+  );
+  const copy = document.querySelector("#copyPrototype");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(plan);
+      copy.textContent = "Copied";
+    } catch {
+      copy.closest("dialog").querySelector("textarea").select();
+    }
+  };
+  if (!signed) {
+    document.querySelector("#signPrototype").onclick = () => {
+      sessionStorage.setItem("joinProject", p.id);
+      sessionStorage.setItem("joinPrototype", p.id);
+    };
+    return;
   }
+  const form = document.querySelector("#prototypeForm");
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const fields = Object.fromEntries(new FormData(form)),
+      btn = form.querySelector("button");
+    btn.disabled = true;
+    try {
+      await post("collaboration", {
+        id: p.id,
+        op: "prototype",
+        ...fields,
+        objective: fields.summary,
+      });
+      dialog(
+        "Prototype sent",
+        '<p>The creator can now try your preview and respond on the collaboration board.</p><button class="primary" id="seePrototype">View submission</button>',
+      );
+      const see = document.querySelector("#seePrototype");
+      see.onclick = () => {
+        see.closest("dialog").close();
+        review();
+      };
+    } catch (err) {
+      form.querySelector("[role=alert]").textContent = err.message;
+      btn.disabled = false;
+    }
+  };
+}
+export function creationSections(
+  p,
+  { left, e, i, dialog, editor, hasBoard, post, signed },
+) {
+  const source = left.querySelector(".sourcePanel");
   const history = p.remix ? [...p.remix.ancestors, p.remix] : [];
   const href = (x) =>
     `<a class="branchLink" href="/p/${e(x.id)}">${e(x.title)} <span>@${e(x.creator || "creator")} · ${e(x.revision?.slice(0, 8))}</span></a>`;
@@ -239,5 +298,76 @@ export function creationSections(p, { left, e, i, dialog, editor, hasBoard }) {
     .forEach((b) => (b.onclick = () => show(b.dataset.section, true)));
   const improve = document.querySelector(".improve");
   if (improve) improve.onclick = () => show("collaboration", true);
+  const test =
+    p.invitation &&
+    hasBoard &&
+    p.collaboration.enabled &&
+    p.collaboration.instant;
+  if (p.visibility === "public" && p.source?.remixable) {
+    const first = test ? p.invitation : "remix";
+    const offers = {
+      remix: [
+        "Make your own version",
+        "Tell your AI agent what to change. Keep your version private or share it with credit to @" +
+          p.handle +
+          ".",
+      ],
+      improve: [
+        "Help me improve this",
+        "Pick a task or propose a change. Send your work to @" +
+          p.handle +
+          " for review.",
+      ],
+      prototype: [
+        "Show me a better way",
+        "Build a small working alternative from scratch and send a preview to @" +
+          p.handle +
+          ". No source needed.",
+      ],
+    };
+    const panel = document.createElement("section");
+    panel.className = "invitation";
+    panel.innerHTML = `<p>${e(offers[first][1])}</p><div>${[first, ...(test ? Object.keys(offers).filter((k) => k !== first) : [])].map((k) => `<button data-invite="${k}" class="${first === k ? "primary" : ""} ${k === "remix" ? "remixNow" : ""}">${offers[k][0]}</button>`).join("")}</div>`;
+    left.querySelector(".soFar").after(panel);
+    const track = (click) =>
+      post("invitation", { id: p.id, variant: first, click }).catch(() => {});
+    if (test) {
+      const observer = new IntersectionObserver((entries) => {
+        if (!panel.isConnected) return observer.disconnect();
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (document.hidden) {
+          document.addEventListener(
+            "visibilitychange",
+            () => {
+              observer.unobserve(panel);
+              if (panel.isConnected) observer.observe(panel);
+            },
+            { once: true },
+          );
+          return;
+        }
+        observer.disconnect();
+        track(false);
+      });
+      observer.observe(panel);
+    }
+    const prototype = () =>
+      prototypeDialog(p, { dialog, e, signed, post }, () => {
+        show("collaboration", true);
+        left.querySelector("[data-op=refresh]")?.click();
+      });
+    panel.onclick = (ev) => {
+      const k = ev.target.closest("button")?.dataset.invite;
+      if (!k) return;
+      if (test) track(k === first);
+      if (k === "remix") remixDialog(p, { dialog, e, editor });
+      if (k === "improve") show("collaboration", true);
+      if (k === "prototype") prototype();
+    };
+    if (test && signed && location.hash === "#prototype") {
+      window.history.replaceState(null, "", location.pathname);
+      prototype();
+    }
+  }
   show(location.hash.slice(1), !!location.hash);
 }

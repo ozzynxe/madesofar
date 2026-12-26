@@ -1093,7 +1093,7 @@ footer .accessInfo {
   width: 72%;
 }
 .welcome h1 {
-  font-size: clamp(38px, 4.6vw, 61px);
+  font-size: clamp(34px, 3.9vw, 53px);
   text-wrap: balance;
 }
 .welcome h1 span {
@@ -1716,4 +1716,54 @@ dialog:has(.projectShare) {
 }
 .workBoard > button {
   margin: 8px 8px 10px 0;
+}
+.remixCard,
+.invitation {
+  background: #fff4af;
+  border: 1px solid var(--ink);
+  border-radius: 9px;
+  color: var(--ink);
+  padding: 14px;
+  margin: 12px 0;
+}
+.remixCard {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  font-weight: 750;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.remixCard:hover {
+  background: var(--yellow);
+}
+.remixCard small {
+  margin-left: auto;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.invitation {
+  background: #edf1ff;
+  border-color: #94a9ff;
+}
+.invitation p {
+  color: var(--ink);
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+.invitation div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.invitation button:not(.primary) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+#prototypeForm {
+  display: grid;
+  gap: 12px;
 }

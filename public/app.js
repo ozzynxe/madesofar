@@ -8,6 +8,7 @@ import {
   extras,
   extraValues,
   creationSections,
+  remixDialog,
   accessText,
 } from "./creation.js";
 import { ranker } from "./discovery.mjs";
@@ -288,7 +289,7 @@ function render() {
         ? "@" + handle()
         : view) + " · Made So Far";
   if (location.pathname === "/")
-    document.title = "Made So Far · Show what you’ve made so far";
+    document.title = "Made So Far · Find apps to remix with AI";
   $("nav").innerHTML =
     btn(
       "Explore",
@@ -434,7 +435,8 @@ function render() {
   }
   grid();
 }
-const cardHTML = (p) => card(p, { e, i, preview, byline, save });
+const cardHTML = (p) =>
+  card(p, { e, i, preview, byline, save, feedback: feed === "Needs feedback" });
 function changeFeed(index) {
   feed = feeds[index];
   const slug = {
@@ -518,6 +520,9 @@ function grid() {
   ) {
     const first = rows.findIndex((p) => p.demoInfo?.access === "guest");
     if (first > 0) rows.unshift(...rows.splice(first, 1));
+    rows.sort(
+      (a, b) => Number(!!b.source?.remixable) - Number(!!a.source?.remixable),
+    );
   }
   if (
     !rows.length &&
@@ -672,6 +677,8 @@ function detail(p) {
   }
   if (!p.sample)
     creationSections(p, {
+      post,
+      signed: !!session.login,
       left: $(".details>div"),
       e,
       i,
@@ -1189,6 +1196,7 @@ document.onclick = async (ev) => {
   if (!a) return;
   ev.preventDefault();
   try {
+    if (a === "makeVersion") return remixDialog(p, { dialog, e, editor });
     if (a === "creator") {
       location.assign(ev.target.closest("a").href);
       return;
@@ -1317,6 +1325,9 @@ document.onclick = async (ev) => {
       navigate(routes[view]);
     }
     if (a === "exploreProjects") {
+      kind = query = "";
+      category = categories[0];
+      changeFeed(feeds.indexOf("Remixable"));
       const board = $("#creations");
       board.tabIndex = -1;
       board.focus({ preventScroll: true });
@@ -1325,7 +1336,7 @@ document.onclick = async (ev) => {
     if (a === "tour")
       dialog(
         "How Made So Far works",
-        `<div class="guideSteps"><h3>Try a project</h3><p>Read the yellow note and open the app. Use sample data. If it opens in another tab, come back here to give feedback.</p><h3>Give feedback</h3><p>Post a public comment or send a private report with steps and screenshots. Sign in for Exchange to earn a credit when a creator marks your report helpful.</p><h3>Share your work</h3><p>Paste a link, ask one question and choose who can find your project. Send your link to testers or request them in Exchange. Use your dashboard to review replies, prepare a brief for your agent and post updates.</p><h3>Build together</h3><p>Choose an open task and copy its instructions to your agent. For your own version, choose Remix, check the license and test your changes. Publish with the supplied link to credit the original creator.</p><a href="/share" class="primary">Share a project</a><a href="/?feed=remix">Find a remixable project →</a></div>`,
+        `<div class="guideSteps"><h3>Find a starting point</h3><p>Try an app with sample data. What would you change for yourself or your community?</p><h3>Make your own version</h3><p>On a remixable app, describe your idea and copy the instructions into your coding agent. Check the license and test your version locally. Keep it private or use the supplied link to share it with credit to the original.</p><h3>Help the creator</h3><p>Give feedback or join an open task. Where invited, send a working prototype built from scratch for the creator to try.</p><h3>Share your work</h3><p>Paste a link, ask for feedback and choose who can find your app. To invite remixes, include source with a license that allows reuse.</p><a href="/share" class="primary">Share a project</a><a href="/?feed=remix">Find a remixable project →</a></div>`,
       );
     if (a === "inviteTeam")
       editor({ visibility: "unlisted", goals: "collaborate" });
@@ -1410,7 +1421,12 @@ if (location.search === "?signin=failed") {
 const join = sessionStorage.getItem("joinProject");
 if (location.pathname === "/" && join && /^[a-f0-9-]{36}$/.test(join)) {
   sessionStorage.removeItem("joinProject");
-  if (session.login) location.replace("/p/" + join + "#collaboration");
+  const prototype = sessionStorage.getItem("joinPrototype") === join;
+  sessionStorage.removeItem("joinPrototype");
+  if (session.login)
+    location.replace(
+      "/p/" + join + (prototype ? "#prototype" : "#collaboration"),
+    );
 }
 const returnPath = sessionStorage.getItem("agentReturn");
 if (location.pathname === "/" && returnPath) {

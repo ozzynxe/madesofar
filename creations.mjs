@@ -193,7 +193,9 @@ export function creations({ db, sql, run, social, landingPage }) {
             p.title,
           owner,
         );
+      return true;
     }
+    return false;
   }
   function status(id) {
     const check = sql("select checked,ok from availability where id=?", id)[0];

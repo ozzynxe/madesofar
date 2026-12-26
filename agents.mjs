@@ -168,7 +168,14 @@ export function agents({
     const scope = collab
       ? method === "GET"
         ? "collaboration:read"
-        : ["submit", "apply", "withdraw", "propose", "start"].includes(body.op)
+        : [
+              "submit",
+              "apply",
+              "withdraw",
+              "propose",
+              "start",
+              "prototype",
+            ].includes(body.op)
           ? "collaboration:contribute"
           : "collaboration:manage"
       : resource === "tests"

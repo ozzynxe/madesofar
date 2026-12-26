@@ -1,3 +1,4 @@
+import { invitationTrial, pilot } from "./invitations.mjs";
 import { creatorTools } from "./creator.mjs";
 import { curation, verifyRepository } from "./curation.mjs";
 import {
@@ -65,6 +66,7 @@ CREATE TABLE IF NOT EXISTS actions(id TEXT, owner TEXT, kind TEXT, PRIMARY KEY(i
 CREATE TABLE IF NOT EXISTS comments(id TEXT, owner TEXT, data TEXT);`);
 const sql = (q, ...a) => db.prepare(q).all(...a);
 const run = (q, ...a) => db.prepare(q).run(...a);
+const trial = invitationTrial(db);
 const social = community(db, sql, run);
 const access = commercial(db);
 const discovery = curation(db, limited);
@@ -77,7 +79,15 @@ function save(key, owner, row, data, demoChanged = false) {
   if (data.remix && !access.allowed(owner, "remix")) throw Error();
   if (!row) access.launch(key, owner, data);
   const previous = row ? JSON.parse(row.data) : null;
-  creation.saved(key, owner, previous, data);
+  const firstRemix = creation.saved(key, owner, previous, data);
+  if (firstRemix && data.remix.id === pilot) {
+    const parent = sql(
+      "select owner,json_extract(data,'$.url') url from projects where id=?",
+      pilot,
+    )[0];
+    if (parent && parent.owner !== owner && parent.url !== data.url)
+      trial.complete(owner, "remix", key);
+  }
   social.update(key, owner, previous, data, demoChanged);
   if (previous && !previous.sample) {
     const changed =
@@ -137,7 +147,16 @@ async function summary({ id, owner, client, send, structured = false }) {
   }
 }
 
-const boards = collaboration({ db, sql, run, social });
+const boards = collaboration({
+  db,
+  sql,
+  run,
+  social,
+  prototypeProject: pilot,
+  onSubmission: (id, actor, kind, task) => {
+    if (id === pilot) trial.complete(actor, kind, task);
+  },
+});
 const creation = creations({ db, sql, run, social, landingPage });
 if (origin)
   setInterval(
@@ -442,7 +461,15 @@ export const server = createServer(async (req, res) => {
         !access.membership(session.owner).admin
       )
         return send({ error: "Administrator access required." }, 403);
-      return send(access.dashboard(Number(url.searchParams.get("days") || 30)));
+      const dashboard = access.dashboard(
+        Number(url.searchParams.get("days") || 30),
+      );
+      return send({
+        ...dashboard,
+        invitations: trial.report(
+          (Math.floor(Date.now() / 86400000) - dashboard.days + 1) * 86400000,
+        ),
+      });
     }
     if (path === "/session") {
       if (session && !limited("active:" + owner, 1, 600000))
@@ -541,6 +568,12 @@ export const server = createServer(async (req, res) => {
           user.login,
         );
         access.register(user.owner);
+        if (!session)
+          trial.login(
+            owner,
+            user.owner,
+            sql("SELECT owner FROM projects WHERE id=?", pilot)[0]?.owner,
+          );
         run(
           "UPDATE notices SET recipient=? WHERE recipient=?",
           user.owner,
@@ -633,6 +666,13 @@ export const server = createServer(async (req, res) => {
               photo: creator?.owner.startsWith("github:")
                 ? creator.owner.slice(7)
                 : null,
+              invitation:
+                id === pilot &&
+                !mine &&
+                p.visibility === "public" &&
+                p.source?.remixable
+                  ? trial.arm(owner)
+                  : undefined,
               agentReady: ready(p),
               availability: creation.status(id),
               remixes: creation.children(id),
@@ -684,6 +724,22 @@ export const server = createServer(async (req, res) => {
       )
     )
       return send(grants.handle(body, session?.owner, client, base));
+    if (action === "invitation") {
+      if (limited("invitation:" + client, 90)) return send({}, 429);
+      const row = get(pilot),
+        p = row && JSON.parse(row.data);
+      if (
+        req.headers.origin !== base ||
+        id !== pilot ||
+        !p?.source?.remixable ||
+        p.visibility !== "public" ||
+        row.owner === owner ||
+        !boards.summary(id, owner, p).instant
+      )
+        return send({}, 403);
+      trial.show(owner, body.variant, body.click === true);
+      return send({ ok: true });
+    }
     if (action === "activity") {
       if (
         req.headers.origin !== base ||

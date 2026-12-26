@@ -21,18 +21,18 @@ export function mast(view) {
     return `<section class="mast exchangeMast"><div><h1>Feedback exchange</h1><p>Try a project and send a private report. Earn a credit when the creator marks it helpful.</p></div>${runner}</section>`;
   if (view === "Explore")
     return `<section class="mast welcome"><div>
-  <h1>Show what you’ve <span>made so far.</span></h1>
-  <p>Let people try your app, share feedback and help you build what comes next. Turn their feedback into a plan for your coding agent.</p>
-  <div class="welcomeActions"><button class="primary" data-a="publish">Share your app</button><button class="browseBoard" data-a="exploreProjects">Explore projects ↓</button><button class="howLink" data-a="tour">How it works →</button></div>
+  <h1>Every app can be<br>someone else’s <span>starting point.</span></h1>
+  <p>Discover working software. Make it your own with AI. Share what you build.</p>
+  <div class="welcomeActions"><button class="primary" data-a="exploreProjects">Find apps to remix ↓</button><button class="browseBoard" data-a="publish">Share your app</button><button class="howLink" data-a="tour">How it works →</button></div>
   <small>Free during early access. No GitHub account required.</small></div>${runner}</section>`;
   return `<section class="mast"><div><h1>${view}</h1>
  <p>${view === "Saved" ? "Projects you’ve bookmarked." : "Open a project you own to see visits, review feedback and post updates."}</p></div></section>`;
 }
 export const mainFeeds = [
   "Trending",
+  "Remixable",
   "Needs feedback",
   "Collaborate",
-  "Remixable",
 ];
 export function tabs(feed, feeds, btn) {
   return mainFeeds
@@ -50,7 +50,8 @@ export function note(p, e, i) {
     ? `<div class="ask"><b>${i("pencil")} Up next</b>${e(p.question)}</div>`
     : "";
 }
-export function card(p, { e, i, preview, byline, save }) {
+export function card(p, { e, i, preview, byline, save, feedback }) {
+  const canRemix = p.visibility === "public" && p.source?.remixable;
   const access =
     p.sample || p.demoInfo?.access === "guest"
       ? "No signup"
@@ -67,12 +68,13 @@ export function card(p, { e, i, preview, byline, save }) {
       <div class="row by">${maker}<span class="kindLabel">${e(p.category)}</span></div>
       <p>${e(p.description)}</p>
       ${p.visibility === "unlisted" ? "<small>Unlisted</small>" : ""}
+      ${canRemix ? `<button class="remixCard" data-a="makeVersion">${i("git-fork")} Make your own version <small>${e(p.source.license)}</small></button>` : ""}
       ${p.slots ? `<small>${p.slots} tester${p.slots === 1 ? "" : "s"} needed</small>` : ""}
-      ${p.source?.remixable ? "<small>Remixable</small>" : ""}
+
       ${p.collaboration?.involved ? "<small>Collaborating</small>" : ""}
       ${p.collaboration?.enabled ? `<a class="parentLink opening" href="/p/${e(p.id)}#collaboration">${i("users")} Build with me${p.collaboration.open ? " · " + e(p.collaboration.opportunities[0]) : " · Propose an idea"}</a>` : ""}
       ${p.remix ? `<a class="parentLink" href="/p/${e(p.remix.id)}">Remixed from ${e(p.remix.title)}</a>` : ""}
-      ${note(p, e, i)}
+      ${feedback || !canRemix ? note(p, e, i) : ""}
       <div class="row footActions">${btnOpen(p, i)}<button data-a="feedback">${i("message-circle")} Feedback${p.comments.length ? " (" + p.comments.length + ")" : ""}</button>${p.sample ? "" : `<button data-a="shareProject" aria-label="Share ${e(p.title)}" title="Share project">${i("share-2")}</button>`}</div>
     </div></div>`;
 }

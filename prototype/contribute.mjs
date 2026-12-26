@@ -347,7 +347,10 @@ try {
     "Browse the board",
     "Browse projects",
   ].entries()) {
-    const updated = original.replace("Explore projects ↓", caption + " ↓");
+    const updated = original.replace(
+      /Explore projects ↓|Find apps to remix ↓/,
+      caption + " ↓",
+    );
     assert.notEqual(updated, original);
     writeFileSync(join(work, file), updated);
     const patch = git(
