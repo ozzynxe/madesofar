@@ -21,7 +21,14 @@ import { collaboration } from "./collaboration.mjs";
 import { reviewTools } from "./reviews.mjs";
 import { agents } from "./agents.mjs";
 import { community } from "./community.mjs";
-import { capture, landingPage, diagnose, frameAllowed } from "./capture.mjs";
+import { ownership } from "./ownership.mjs";
+import {
+  asset,
+  capture,
+  landingPage,
+  diagnose,
+  frameAllowed,
+} from "./capture.mjs";
 import {
   authorize,
   identify,
@@ -72,6 +79,22 @@ const run = (q, ...a) => db.prepare(q).run(...a);
 const trial = invitationTrial(db);
 const buttons = referrals(db);
 const social = community(db, sql, run);
+const ownershipTools = ownership({
+  db,
+  sql,
+  run,
+  social,
+  limited,
+  read: asset,
+});
+if (origin)
+  setInterval(
+    () =>
+      ownershipTools
+        .maintain()
+        .catch(() => console.warn("Website verification unavailable")),
+    60000,
+  ).unref();
 const access = commercial(db);
 const discovery = curation(db, limited);
 social.access = access;
@@ -706,6 +729,9 @@ export const server = createServer(async (req, res) => {
               ...p,
               id,
               mine,
+              ownership: p.sample
+                ? undefined
+                : ownershipTools.status(row, creator, mine),
               handle: creator?.handle,
               photo: creator?.owner.startsWith("github:")
                 ? creator.owner.slice(7)
@@ -912,6 +938,24 @@ export const server = createServer(async (req, res) => {
       if (req.headers.origin !== base)
         return send({ error: "Use the Agent access page." }, 403);
       return agent.manage({ owner: session?.owner, body, send });
+    }
+    if (
+      [
+        "saveRecovery",
+        "recoverProject",
+        "startProof",
+        "checkWebsite",
+        "removeProof",
+      ].includes(action)
+    ) {
+      if (
+        path !== "/api" ||
+        (action !== "checkWebsite" && req.headers.origin !== base)
+      )
+        return send({}, 403);
+      return send(
+        await ownershipTools.handle({ body, owner, session, client }),
+      );
     }
     if (action === "creatorReviews") {
       if (path !== "/api" || req.headers.origin !== base || !session?.owner)

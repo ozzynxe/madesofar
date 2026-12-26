@@ -1,10 +1,11 @@
+import { backupControl, bindBackup } from "./ownership.js";
 import { invitations, shareTarget } from "./sharing.mjs";
 import { runner } from "./board.mjs";
 
 export function keepAccess(p, session) {
   if (session.login || !(session.email || session.github || session.google))
     return "";
-  return `<section class="keepProject"><strong>Keep access to your project</strong><p>Guest access is tied to this browser. Sign in here before clearing site data to keep your projects and manage them on other devices.</p><a class="claimProject" href="/signin">Sign in and keep my projects →</a></section>`;
+  return `<section class="keepProject"><strong>Keep access to your project</strong><p>Guest access is tied to this browser. Sign in here before clearing site data to keep your projects and manage them on other devices.</p><a class="claimProject" href="/signin">Sign in and keep my projects →</a>${backupControl(p)}</section>`;
 }
 export function bindClaim(p) {
   const claim = document.querySelector(".claimProject");
@@ -12,7 +13,7 @@ export function bindClaim(p) {
     claim.onclick = () =>
       sessionStorage.setItem("agentReturn", "/p/" + p.id + "/manage");
 }
-export function published(main, p, { e, i, session, navigate }) {
+export function published(main, p, { e, i, session, navigate, post }) {
   const path = "/p/" + p.id,
     link = location.origin + path,
     listed = p.visibility === "public",
@@ -40,6 +41,7 @@ export function published(main, p, { e, i, session, navigate }) {
  <div class="launchFooter"><button data-a="dismissNext">View project →</button><a href="${path}/manage">My dashboard →</a></div>
  </section>`;
   bindClaim(p);
+  bindBackup(p, post);
   const box = main.querySelector(".launchPage");
   if (task)
     box.querySelector('a[href$="#collaboration"]').onclick = (ev) => {

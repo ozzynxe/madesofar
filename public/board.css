@@ -2042,3 +2042,55 @@ dialog:has(.projectShare) {
 .launchPage header small {
   width: fit-content;
 }
+.ownerLevel {
+  font-size: 12px;
+  line-height: 1.35;
+  display: inline-block;
+  background: #eeeee9;
+  color: #504e47;
+  border-radius: 5px;
+  padding: 3px 7px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.ownerLevel.verified {
+  color: #075b42;
+  background: #def6e9;
+}
+.ownershipTools {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.ownershipTools summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.ownershipTools :is(label, aside, code, pre, textarea) {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+}
+.ownershipTools input,
+.ownershipTools textarea {
+  width: 100%;
+  min-width: 0;
+}
+.ownershipTools [role="alert"] {
+  color: #902e23;
+}
+.ownershipTools [hidden] {
+  display: none !important;
+}
+.ownershipTools button {
+  white-space: normal;
+}
+.ownershipTools.backup {
+  padding: 0 0 0 0;
+  background: none;
+  border: 0;
+}

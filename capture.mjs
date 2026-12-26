@@ -33,7 +33,7 @@ export async function publicAddress(url) {
 }
 // Resolve each redirect and asset independently, pin the vetted address and
 // never forward page cookies or browser headers to the upstream server.
-async function asset(url, signal) {
+export async function asset(url, signal) {
   if (ASSET_SOCKET) return call(ASSET_SOCKET, url, 8000);
   const address = await publicAddress(url);
   return new Promise((resolve, reject) => {

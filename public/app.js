@@ -1,3 +1,9 @@
+import {
+  ownershipBadge,
+  verificationPanel,
+  recoveryPanel,
+  bindBackup,
+} from "./ownership.js";
 import { approveConnection } from "./pair.js";
 import { buildPage, reviewId } from "./build.mjs";
 import { landing, configure, embed, invitations, house } from "./embed.mjs";
@@ -115,9 +121,10 @@ function dialog(title, content) {
   modal.showModal();
 }
 const byline = (p) =>
-  p.handle
+  (p.handle
     ? `<a class="creator" data-a="creator" href="/@${e(p.handle)}">${avatar(p)} @${e(p.handle)}</a>`
-    : avatar(p) + e(p.name);
+    : avatar(p) + (p.name === "Guest" && p.ownership ? "" : e(p.name))) +
+  ownershipBadge(p, e);
 const canSignIn = session.github || session.google || session.email;
 const signIn = () =>
   canSignIn
@@ -442,12 +449,13 @@ function render() {
     if (location.pathname === "/p/" + active.id + "/manage")
       return manageProject(active);
     if (history.state?.published === active.id && !location.hash)
-      return published(main, active, { e, i, session, navigate });
+      return published(main, active, { e, i, session, navigate, post });
   }
   if (location.pathname.endsWith("/manage")) {
     main.innerHTML =
       "<h2>Creator access required</h2><p>Open this dashboard in the browser you used to publish or sign in with the creator account.</p>" +
-      (!session.login ? signIn() : "");
+      (!session.login ? signIn() : "") +
+      '<p><a href="/my-projects#recover">Recover a guest project with a saved code →</a></p>';
     const login = main.querySelector('a[href="/signin"]');
     if (login)
       login.onclick = () =>
@@ -479,6 +487,13 @@ function render() {
  ${typeSelect(kind, true)}
  <select aria-label="Category" id="browseCategory">${categories.map((c, n) => `<option value="${c}" ${category === c ? "selected" : ""}>${n ? c : "All categories"}</option>`).join("")}</select>
  <label class="sort">${i("arrow-up-down")}<select aria-label="Sort projects">${["Default", "Newest", "Most feedback"].map((s) => `<option ${s === sort ? "selected" : ""}>${s}</option>`).join("")}</select>${i("chevron-down")}</label></div><div class="grid"></div></section>`;
+  if (view === "My projects") {
+    $("#creations").insertAdjacentHTML(
+      "beforebegin",
+      '<section id="recoverGuest"></section>',
+    );
+    recoveryPanel($("#recoverGuest"), { session, post });
+  }
   if (view === "My projects" && session.login) {
     $("#creations").insertAdjacentHTML(
       "beforebegin",
@@ -681,7 +696,7 @@ function manageProject(p) {
  <h1>${e(p.title)}</h1>
  <div class="creatorQueue"><a href="${path}">View project →</a>${btn("edit", "Edit project", "soft")}
  ${session.login ? `<a href="/agents">${session.hasReviewAgent ? "Manage agents" : "Connect my agent"}</a>` : ""}</div>
- ${keepAccess(p, session)}
+ ${session.login ? '<div id="verifyWebsite"></div>' : keepAccess(p, session)}
  <section id="creatorDesk" aria-label="Creator dashboard"></section>
  ${session.login && p.visibility === "public" ? `<div class="creatorQueue"><a href="${path}#collaboration">Manage collaboration →</a><a href="/reviews">Reviews &amp; alerts</a><a href="/exchange">Request testers</a></div>` : ""}
  <section id="projectLog" hidden></section>
@@ -689,6 +704,8 @@ function manageProject(p) {
  ${p.comments.length ? `<section class="panel"><h2 class="publicHeading">Public comments (${p.comments.length})</h2><div id="insights"></div>${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p><span data-recognition="${e(c.reference)}">${recognition(c)}</span></section>`).join("")}</section>` : ""}
  </section>`;
   bindClaim(p);
+  if (session.login) verificationPanel($("#verifyWebsite"), p, { post, e });
+  else bindBackup(p, post);
   projectStudio(p, { post, e, i, dialog, modal, toast });
   const inbox = $("#inbox");
   privateReports(inbox, p.id, { post, e, i });
@@ -1593,6 +1610,7 @@ if (location.pathname === "/" && returnPath) {
   sessionStorage.removeItem("agentReturn");
   if (
     /^\/p\/[a-f0-9-]{36}\/manage$/.test(returnPath) ||
+    returnPath === "/my-projects#recover" ||
     returnPath === "/reviews" ||
     /^\/p\/[a-f0-9-]{36}\/reviews\/[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath === "/agents" ||

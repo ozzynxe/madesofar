@@ -1,7 +1,14 @@
 // End-to-end guest test with the real public Skarp URL. Local storage and mail only.
 import { chromium } from "playwright-core";
 import { SESv2Client } from "@aws-sdk/client-sesv2";
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { registerHooks } from "node:module";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -26,7 +33,31 @@ Object.assign(process.env, {
   OPENAI_API_KEY: "",
   RENDER_SOCKET: "",
 });
+// Only the verification file is staged locally. All normal preview requests use real HTTPS.
+const fixture = join(tmp, "static");
+mkdirSync(join(fixture, ".well-known"), { recursive: true });
+globalThis.readTestProof = (url) => {
+  assert(url.startsWith("https://www.skarp.app/.well-known/madesofar-"));
+  return {
+    status: 200,
+    headers: { "content-type": "text/plain" },
+    body: readFileSync(join(fixture, new URL(url).pathname)),
+  };
+};
+const hook = registerHooks({
+  load(url, ctx, next) {
+    const result = next(url, ctx);
+    if (url !== new URL("../server.mjs", import.meta.url).href) return result;
+    const source = String(result.source).replace(
+      /read:\s*asset/,
+      "read: globalThis.readTestProof",
+    );
+    assert(source.includes("globalThis.readTestProof"));
+    return { ...result, source };
+  },
+});
 const { server } = await import("../server.mjs");
+hook.deregister();
 try {
   if (!server.listening) await once(server, "listening");
   browser = await chromium.launch({ channel: "chrome" });
@@ -162,6 +193,80 @@ try {
     .getByText("I found the exam preparation option quickly.", { exact: false })
     .last()
     .waitFor();
+  await page.goto(link + "/manage");
+  await page.click("#verifyWebsite summary");
+  await page.click(".proofStart");
+  await page.click(".copyProof");
+  const prompt = await page.evaluate(() => window.copied);
+  assert(!prompt.includes("msf-recover-"));
+  const url = new URL(
+    prompt.match(
+      /https:\/\/www\.skarp\.app\/\.well-known\/madesofar-[\w-]+\.txt/,
+    )[0],
+  );
+  const [line, challenge] = prompt.match(/madesofar-verification=([\w-]{32})/);
+  await page.click(".checkProof");
+  await page
+    .locator("#verifyWebsite [role=status]")
+    .filter({ hasText: "confirm the file" })
+    .waitFor();
+  writeFileSync(join(fixture, url.pathname), line + "\n");
+  const result = await fetch(base + "/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "checkWebsite", challenge }),
+  });
+  assert.equal((await result.json()).verified, true);
+  await page.reload();
+  await page
+    .locator("#verifyWebsite summary")
+    .filter({ hasText: "Verified creator" })
+    .click();
+  await shot("verified");
+  await visitor.goto(link);
+  await visitor
+    .locator(".ownerLevel.verified")
+    .first()
+    .waitFor({ timeout: 5000 });
+  page.once("dialog", (d) => d.accept());
+  await page.click(".removeProof");
+  await page
+    .locator("#verifyWebsite summary")
+    .filter({ hasText: "Claimed" })
+    .waitFor();
+  const api = (p, data) =>
+    p.request.post(base + "/api", { headers: { origin: base }, data });
+  const created = await api(visitor, {
+    action: "publish",
+    url: "https://www.skarp.app",
+    title: "Skarp recovery",
+    category: "Other",
+  });
+  assert.equal(created.status(), 200);
+  const { id } = await created.json();
+  const dashboard = base + "/p/" + id + "/manage";
+  await visitor.goto(dashboard);
+  visitor.setDefaultTimeout(6000);
+  await visitor.click(".backup summary");
+  await visitor.click(".issueBackup");
+  await visitor.waitForSelector(".backupOutput input");
+  const recovery = await visitor.inputValue(".backupOutput input");
+  assert(recovery.startsWith("msf-recover-"));
+  await visitor.click(".doneBackup");
+  await page.goto(base + "/my-projects#recover");
+  await page.fill("#recoverGuest input", recovery);
+  await page.click("#recoverGuest button");
+  await page.waitForURL(dashboard);
+  await page.waitForSelector("#creatorDesk");
+  await visitor.reload();
+  await visitor.getByText("Creator access required").waitFor();
+  assert.equal(
+    (await api(page, { action: "recoverProject", code: recovery })).status(),
+    404,
+  );
+  console.log(
+    "Skarp agent-assisted file check, badge, removal, cross-browser recovery and replay protection passed",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Skarp guest publication, link, X draft, agent prompt, visitor view, dashboard protection, email claim, My projects and feedback passed",

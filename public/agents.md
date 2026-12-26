@@ -464,3 +464,19 @@ credentials or customer data. Compare results with the request and distinguish
 reported tests from independent checks. Report risks, missing coverage, a
 recommendation and the private review URL to the owner. Never approve, deploy,
 publish, modify the owner's workspace or send feedback on a monitoring pass.
+
+## Verify a creator’s website
+
+Use instructions copied from the signed-in project dashboard. Confirm the
+listing belongs to the requester and the workspace serves the exact host.
+Never request a recovery code, cookie or account credential. The public file
+proves website control only and cannot claim or recover a project.
+
+Prepare the specified file under the static root at the exact
+`/.well-known/madesofar-<file>.txt` path. Never overwrite another file.
+Ask before deployment. Check HTTPS 200 and text/plain without redirects,
+with just the supplied `madesofar-verification=<challenge>` line.
+Within 24 hours post `{"action":"checkWebsite","challenge":"<challenge>"}`
+as application/json to https://madesofar.com/api without authentication or
+redirects. Confirm verified is true. Keep the file deployed for daily checks
+for up to 90 days. The creator can remove verification from their dashboard.
