@@ -25,13 +25,16 @@ export async function deliver(address, link, code) {
     "Both expire in 10 minutes and can be used only once. Never share them.",
     "If you didn’t request this email, ignore it.",
   ].join("\n\n");
+  return sendText(address, "Your Made So Far sign-in link", text);
+}
+export async function sendText(address, subject, text) {
   await ses.send(
     new SendEmailCommand({
       FromEmailAddress: "Made So Far <" + sender + ">",
       Destination: { ToAddresses: [address] },
       Content: {
         Simple: {
-          Subject: { Data: "Your Made So Far sign-in link" },
+          Subject: { Data: subject, Charset: "UTF-8" },
           Body: { Text: { Data: text, Charset: "UTF-8" } },
         },
       },

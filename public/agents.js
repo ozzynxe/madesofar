@@ -73,7 +73,7 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
  )
    .map(
      ([v, label]) =>
-       `<label class="permission"><input type="checkbox" name="permission" value="${v}">${label}</label>`,
+       `<label class="permission"><input type="checkbox" name="permission" value="${v}" ${location.hash === "#reviews" && v === "collaboration:read" ? "checked" : ""}>${label}</label>`,
    )
    .join("")}</fieldset>
  <div hidden id="budget"><label>Lifetime credit limit<input type="number" min="1" max="100" required name="budget" value="1"></label><aside>Refunds restore your account balance only.</aside></div>

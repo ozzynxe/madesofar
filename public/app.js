@@ -345,6 +345,19 @@ function render() {
     );
   $("nav .selected")?.setAttribute("aria-current", "page");
   active = list.find((p) => p.id === id());
+  const reviewMatch = location.pathname.match(
+    /^\/p\/([a-f0-9-]{36})\/reviews\/([a-f0-9-]{36})$/,
+  );
+  if (location.pathname === "/reviews" || reviewMatch) {
+    import("./reviews.js").then(({ reviewPage }) => {
+      if (
+        location.pathname === "/reviews" ||
+        location.pathname === reviewMatch?.[0]
+      )
+        reviewPage({ main, session, e, post, match: reviewMatch });
+    });
+    return;
+  }
   if (active) document.title = active.title + " · Made So Far";
   if (["/invite", "/curate"].includes(location.pathname)) {
     const mode = location.pathname === "/invite" ? "invite" : "admin";
@@ -659,7 +672,7 @@ function detail(p) {
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${p.sample ? btn("copy", i("link") + "Copy link") : p.mine ? "" : btn("shareProject", i("share-2") + "Share project", "soft")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
- ${p.mine && !p.sample ? '<section id="creatorDesk" aria-label="Creator dashboard"></section>' : ""}
+ ${p.mine && !p.sample ? '<a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><section id="creatorDesk" aria-label="Creator dashboard"></section>' : ""}
  <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
  ${
    p.sample
@@ -1347,7 +1360,7 @@ document.onclick = async (ev) => {
       const u = community.me;
       dialog(
         "Creator profile",
-        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
+        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
       );
       return;
     }
@@ -1524,6 +1537,8 @@ const returnPath = sessionStorage.getItem("agentReturn");
 if (location.pathname === "/" && returnPath) {
   sessionStorage.removeItem("agentReturn");
   if (
+    returnPath === "/reviews" ||
+    /^\/p\/[a-f0-9-]{36}\/reviews\/[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath === "/agents" ||
     /^\/agents#upload=[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath.startsWith("/share#share?")

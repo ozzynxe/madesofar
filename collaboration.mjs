@@ -106,7 +106,14 @@ function instant(board, p) {
 function prototypes(board, p) {
   return board.enabled && (board.prototypes ?? instant(board, p));
 }
-export function collaboration({ db, sql, run, social, onSubmission }) {
+export function collaboration({
+  db,
+  sql,
+  run,
+  social,
+  onReview,
+  onSubmission,
+}) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY,data TEXT NOT NULL)",
   );
@@ -417,6 +424,7 @@ export function collaboration({ db, sql, run, social, onSubmission }) {
         });
         social.access.track("applications", actor);
         social.access.track("submissions", actor);
+        onReview?.(id, p.owner, t.versions.at(-1).version);
         notify(p.owner, "@" + handle(actor) + " sent a prototype for review");
         onSubmission?.(id, actor, "prototype", task);
         return finish({ task });
@@ -557,6 +565,7 @@ export function collaboration({ db, sql, run, social, onSubmission }) {
       });
       if (t.versions.length === 1) onSubmission?.(id, actor, "improve", t.task);
       t.status = "review";
+      onReview?.(id, p.owner, version);
       tell(p.owner, "Contribution ready for review");
       return finish({ version });
     } else if (op === "review") {

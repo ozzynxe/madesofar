@@ -19,6 +19,7 @@ const categories = [
   "Other",
 ];
 export function agents({
+  reviews,
   uploads,
   source,
   boards,
@@ -144,6 +145,13 @@ export function agents({
       permissions = JSON.parse(key.permissions);
     if (!social.access.allowed(owner, "agents")) return send({}, 403);
     social.access.track("agentCalls", owner);
+    if (path === "/api/v1/reviews" && method === "GET") {
+      if (!permissions.includes("collaboration:read"))
+        return send({ error: "Requires collaboration:read" }, 403);
+      return send({
+        reviews: reviews.inbox(owner, url.searchParams.get("project")),
+      });
+    }
     if (path === "/api/v1/snapshots" && method === "POST") {
       if (
         !permissions.includes("source:stage") &&

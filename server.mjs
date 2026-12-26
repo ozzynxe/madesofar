@@ -18,6 +18,7 @@ import { objectStore } from "./objects.mjs";
 import { snapshots } from "./snapshots.mjs";
 import { sources } from "./source.mjs";
 import { collaboration } from "./collaboration.mjs";
+import { reviewTools } from "./reviews.mjs";
 import { agents } from "./agents.mjs";
 import { community } from "./community.mjs";
 import { capture, landingPage, diagnose, frameAllowed } from "./capture.mjs";
@@ -152,7 +153,20 @@ async function summary({ id, owner, client, send, structured = false }) {
   }
 }
 
+const reviews = reviewTools({
+  db,
+  sql,
+  run,
+  access,
+  limited,
+  origin: origin || "http://127.0.0.1:" + (process.env.PORT || 3000),
+});
+setInterval(
+  () => reviews.tick().catch(() => console.warn("Review check deferred")),
+  5000,
+).unref();
 const boards = collaboration({
+  onReview: reviews.queue,
   db,
   sql,
   run,
@@ -184,6 +198,7 @@ const uploads = snapshots({
 const grants = uploadGrants({ limited, sql, uploads });
 const source = sources({ sql, limited, creation });
 const agent = agents({
+  reviews,
   uploads,
   source,
   boards,
@@ -382,6 +397,7 @@ export const server = createServer(async (req, res) => {
                 [
                   "/exchange",
                   "/explore",
+                  "/reviews",
                   "/agents",
                   "/share",
                   "/my-projects",
@@ -871,6 +887,11 @@ export const server = createServer(async (req, res) => {
         return send({ error: "Use the Agent access page." }, 403);
       return agent.manage({ owner: session?.owner, body, send });
     }
+    if (action === "creatorReviews") {
+      if (path !== "/api" || req.headers.origin !== base || !session?.owner)
+        return send({}, 403);
+      return send(await reviews.browser(session.owner, body, client));
+    }
     if (action === "collaboration")
       return send(social.atomic(() => boards.mutate(id, session?.owner, body)));
     if (action === "logout") {
@@ -1278,6 +1299,7 @@ export const server = createServer(async (req, res) => {
     if (action === "delete" && row.owner === owner) {
       social.atomic(() => {
         social.remove(id, owner);
+        reviews.remove(id);
         run("DELETE FROM boards WHERE id=?", id);
         for (const table of [
           "projects",

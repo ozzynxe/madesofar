@@ -1,6 +1,7 @@
 **
 !package*.json
 !server.mjs
+!reviews.mjs
 !handoff.mjs
 !referrals.mjs
 !invitations.mjs

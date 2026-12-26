@@ -148,7 +148,7 @@ export function boardUI({
      (
        v,
        n,
-     ) => `<div class="workNote"><b>Submission ${versions.length - n}</b><p>${e(v.summary)}</p>
+     ) => `<div class="workNote"><b>Submission ${versions.length - n}</b> ${p.mine ? `<a href="/p/${p.id}/reviews/${v.version}">Open private review →</a>` : ""}<p>${e(v.summary)}</p>
  <div class="workRow">${link(p.url, "Current app")}${v.preview ? link(v.preview, "Try preview") : ""}${v.pullRequest ? link(v.pullRequest, "Pull request") : ""}</div>
  ${
    v.change

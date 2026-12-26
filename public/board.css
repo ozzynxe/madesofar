@@ -1767,3 +1767,38 @@ dialog:has(.projectShare) {
   display: grid;
   gap: 12px;
 }
+
+.reviewDesk {
+  max-width: 760px;
+  overflow-wrap: anywhere;
+}
+.reviewDesk .panel {
+  margin: 1rem 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.reviewDesk .panel :is(p, h2, h3) {
+  margin: 0;
+}
+.reviewDesk .panel button {
+  justify-self: start;
+}
+.reviewDesk summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.reviewDesk .assessment {
+  white-space: pre-line;
+}
+.reviewDesk .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.reviewDesk [hidden] {
+  display: none;
+}
+.reviewDesk textarea {
+  min-height: 96px;
+}
