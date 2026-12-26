@@ -553,3 +553,31 @@
     font-size: 16px;
   }
 }
+.recovery {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.resumeWork {
+  margin-top: 24px;
+  padding: 16px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  background: var(--yellow);
+}
+.resumeWork a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--purple);
+  font-weight: 700;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.resumeWork span {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 500;
+}

@@ -55,7 +55,7 @@ function setup(t) {
       "content-type": "application/json",
       ...headers,
     };
-    return h.receive(req, grant.draft, "client");
+    return h.receive(req, grant.draft, "client", "https://madesofar.com");
   };
   return {
     browser,
@@ -63,6 +63,7 @@ function setup(t) {
     send,
     sent,
     login: h.login,
+    pending: h.pending,
     expire: () => (time += 86400000),
   };
 }
@@ -106,4 +107,33 @@ test("cancellation, expiry, revoked access and version changes prevent delivery"
   board.base.revision = "v2";
   assert.throws(() => browser("sendWork", { draft: c.draft }, "member", true));
   assert.equal(sent.length, 0);
+});
+
+test("draft recovery is scoped to the guest or signed-in contributor", async (t) => {
+  const { pending, login, browser, send, expire } = setup(t);
+  const grant = browser("beginWork");
+  const data = { draft: grant.draft };
+  assert.deepEqual(
+    pending("guest").map((r) => r.ready),
+    [0],
+  );
+  assert.deepEqual(pending("maker"), []);
+  const result = await send(grant);
+  assert.equal(
+    result.reviewUrl,
+    "https://madesofar.com/p/project/review/" + grant.draft,
+  );
+  assert.ok(!JSON.stringify(result).includes(grant.key));
+  login("guest", "member");
+  assert.deepEqual(pending("guest"), []);
+  assert.deepEqual(
+    pending("member").map((r) => Object.keys(r).sort()),
+    [["draft", "expires", "id", "ready"]],
+  );
+  assert.equal(pending("member")[0].ready, 1);
+  browser("sendWork", data, "member", true);
+  assert.deepEqual(pending("member"), []);
+  browser("beginWork");
+  expire();
+  assert.deepEqual(pending("guest"), []);
 });

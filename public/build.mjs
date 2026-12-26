@@ -38,27 +38,33 @@ export function instructions({ project, idea, revision, origin, draft, key }) {
       (revision
         ? "revision (the exact revision above), and patch (complete Git text diff, at most 256000 bytes, 100 files, no binaries, links or renames). Stage only intended files, including new ones, then use git diff --cached --no-renames --no-color --no-ext-diff. An approved HTTPS preview can be included as preview or used instead of patch."
         : "preview (approved HTTPS URL)."),
-    "Return me to " +
+    "After the private return, always give me this exact review link as a clickable link in chat. Do not open it with your browser or try to sign in. " +
       origin +
       "/p/" +
       project.id +
-      "#work=" +
+      "/review/" +
       draft +
-      " in my original browser to review and decide whether to send. If you cannot make requests, return the changes and test summary for manual submission.",
+      "\nTell me to open the link in the browser where I started or sign in with the same account. If you cannot make requests, return the changes and test summary for manual submission.",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
-export function buildPage(p, { main, e, post, signed }) {
+export function reviewId() {
+  return (
+    location.pathname.match(
+      /^\/p\/[a-f0-9-]{36}\/review\/([a-f0-9-]{36})\/?$/,
+    )?.[1] || location.hash.match(/^#work=([0-9a-f-]{36})$/)?.[1]
+  );
+}
+export function buildPage(p, { main, e, post, signed, pending = [] }) {
   const id = p.id,
     board = p.collaboration,
     revision = board?.instant ? p.source?.revision : "",
     prototype = !revision && board?.prototypes;
   const url = "/p/" + id;
-  const remembered = "work:" + id;
-  let draft =
-      location.hash.match(/^#work=([0-9a-f-]{36})$/)?.[1] ||
-      localStorage.getItem(remembered),
+
+  const availableDrafts = pending.filter((d) => d.id === id);
+  let draft = reviewId() || availableDrafts[0]?.draft,
     timer,
     busy = false;
   const box = document.createElement("section");
@@ -71,10 +77,28 @@ export function buildPage(p, { main, e, post, signed }) {
   const report = (err) => {
     if (q("[role=alert]")) q("[role=alert]").textContent = err.message;
   };
+  const reviewPath = () => url + "/review/" + draft;
+  function recovery() {
+    const controls = document.createElement("div");
+    controls.className = "workButtons recovery";
+    controls.innerHTML =
+      '<button class="soft copyReview">Copy review link</button><a href="/">My drafts</a><div role="status"></div>';
+    q("[role=alert]").before(controls);
+    controls.querySelector("button").onclick = async () => {
+      const link = location.origin + reviewPath();
+      const status = controls.querySelector("[role=status]");
+      try {
+        await navigator.clipboard.writeText(link);
+        status.textContent =
+          "Link copied. Open it in your original browser or with the same account.";
+      } catch {
+        status.textContent = link;
+      }
+    };
+  }
   function reset() {
     clearInterval(timer);
-    if (localStorage.getItem(remembered) === draft)
-      localStorage.removeItem(remembered);
+
     draft = null;
     history.replaceState(null, "", url + "#build");
   }
@@ -122,9 +146,9 @@ export function buildPage(p, { main, e, post, signed }) {
         }
         const grant = await post("beginWork", { id, idea, revision });
         draft = grant.draft;
-        localStorage.setItem(remembered, draft);
+
         if (!box.isConnected) return;
-        history.replaceState(null, "", url + "#work=" + draft);
+        history.replaceState(null, "", reviewPath());
         const prompt = instructions({
           project: p,
           idea,
@@ -141,7 +165,7 @@ export function buildPage(p, { main, e, post, signed }) {
     };
   }
   function signIn() {
-    sessionStorage.setItem("buildReturn", id);
+    sessionStorage.setItem("buildReturn", draft ? reviewPath() : id);
     location.assign("/signin");
   }
   async function copy() {
@@ -164,7 +188,8 @@ export function buildPage(p, { main, e, post, signed }) {
       try {
         await post("discardWork", { id, draft });
         reset();
-        start(idea);
+        if (p.mine) location.replace(url);
+        else start(idea);
       } catch (err) {
         report(err);
       }
@@ -178,8 +203,9 @@ export function buildPage(p, { main, e, post, signed }) {
  <details><summary>View private instructions</summary><textarea id="privatePlan" aria-label="Private instructions" readonly rows="7">${e(prompt)}</textarea></details>`
      : "<p>Waiting for your agent. If you lost the instructions, discard this draft and start again.</p>"
  }
- <p>Ask your agent to show you the result. It can return one private draft here within 24 hours. Only share the instructions with your chosen agent. If you leave, reopen the button in this browser. Nothing goes to the creator until you approve.</p>
+ <p>Ask your agent to show you the result. It can return one private draft here within 24 hours. Only share the instructions with your chosen agent. After pasting, you can close this tab. Find your draft on the Made So Far homepage in this browser. Guest drafts need the original browser cookies. Nothing goes to the creator until you approve.</p>
  <div class="workButtons"><button class="soft checkWork">Check for draft</button><button class="discardWork">Discard and start again</button></div>`);
+    recovery();
     if (prompt) q(".copyWork").onclick = copy;
     q(".checkWork").onclick = () => check(true);
     discard(idea);
@@ -202,6 +228,14 @@ export function buildPage(p, { main, e, post, signed }) {
  <p>Check the result for sensitive data. If anything needs changing, discard this draft and start again. Sending lets @${e(p.handle)} and authorized agents review this work. If accepted, your idea, test description and contributor credit become public.</p>
  <div class="workButtons"><button class="primary approveWork">${signed ? "Approve and send to @" + e(p.handle) : "Sign in to review and send"}</button><button class="discardWork">Discard and start again</button></div>`);
     discard(idea);
+    recovery();
+    if (p.mine) {
+      q(".approveWork").remove();
+      q("[role=alert]").textContent =
+        "You’re signed in as the creator. You can inspect this draft here, but can’t submit a contribution to yourself.";
+
+      return;
+    }
     q(".approveWork").onclick = async () => {
       if (!signed) return signIn();
       const btn = q(".approveWork");
@@ -225,7 +259,6 @@ export function buildPage(p, { main, e, post, signed }) {
       const state = await post("readWork", { id, draft });
       if (current !== draft || !box.isConnected) return;
       if (state.result) {
-        localStorage.setItem(remembered, current);
         clearInterval(timer);
         review(state.idea, state.result);
       } else if (!q(".checkWork")) waiting(state.idea);
@@ -234,20 +267,21 @@ export function buildPage(p, { main, e, post, signed }) {
     } catch (err) {
       if (current !== draft) return;
       clearInterval(timer);
-      shell(
-        '<h1>Couldn’t open this draft</h1><button class="soft retryWork">Try again</button> <button class="freshWork">Start over</button>',
-      );
+      shell(`<h1>Open your private draft</h1>
+ <p>If your agent opened this page, copy the review link and open it in the browser where you started. You can close the original tab.</p>
+ <p>${signed ? "Check that you’re using the account that started this draft." : "Already saved it to your account? Sign in with the same account. Guest drafts are only available in the original browser profile."}</p>
+ <p>Drafts expire after 24 hours. Sent and discarded drafts are no longer available.</p>
+ <div class="workButtons">${signed ? "" : '<button class="primary signReview">Sign in to find my draft</button>'}<button class="soft retryWork">Try again</button></div>`);
+      recovery();
+      if (!signed) q(".signReview").onclick = signIn;
       q(".retryWork").onclick = () => check(true);
-      q(".freshWork").onclick = () => {
-        reset();
-        start();
-      };
-      report(err);
+      if (!err.message.includes("unavailable or expired")) report(err);
     } finally {
       busy = false;
     }
   }
   if (draft) {
+    history.replaceState(null, "", reviewPath());
     shell("<h1>Checking your draft…</h1>");
     check(true);
   } else {

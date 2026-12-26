@@ -1,4 +1,4 @@
-import { buildPage } from "./build.mjs";
+import { buildPage, reviewId } from "./build.mjs";
 import { landing, configure, embed, invitations, house } from "./embed.mjs";
 import { sharing } from "./sharing.mjs";
 import { projectStudio, recognition } from "./studio.mjs";
@@ -276,6 +276,18 @@ function showDiscovery(root, mode) {
       () => (root.textContent = "Could not load discovery. Refresh to retry."),
     );
 }
+function showDrafts(projectId) {
+  const drafts = (community.workDrafts || []).filter(
+    (d) =>
+      (!projectId || d.id === projectId) &&
+      list.some((p) => p.id === d.id && p.visibility === "public"),
+  );
+  if (drafts.length)
+    main.insertAdjacentHTML(
+      "afterbegin",
+      `<section class="resumeWork"><strong>My contribution drafts</strong>${drafts.map((d) => `<a href="/p/${e(d.id)}/review/${e(d.draft)}">${e(list.find((p) => p.id === d.id).title)} · ${d.ready ? "Review draft" : "Waiting for agent"} → <span>Expires ${e(new Date(d.expires).toLocaleString())}</span></a>`).join("")}</section>`,
+    );
+}
 function render() {
   dispose();
   dispose = () => {};
@@ -391,6 +403,7 @@ function render() {
   }
   if (homePage) {
     main.innerHTML = landing(list);
+    showDrafts();
     return;
   }
   const explore = view === "Explore";
@@ -611,17 +624,24 @@ function detail(p) {
   if (direct && referral && !p.mine && !p.sample)
     post("button", { id: p.id, event: "visit" }).catch(() => {});
   if (
-    !p.mine &&
     !p.sample &&
-    p.visibility === "public" &&
-    ((p.collaboration?.enabled &&
-      (direct === "improve" ||
-        direct === "team" ||
-        location.hash === "#build")) ||
-      /^#work=[a-f0-9-]{36}$/.test(location.hash))
+    (reviewId() ||
+      (!p.mine &&
+        p.visibility === "public" &&
+        p.collaboration?.enabled &&
+        (direct === "improve" ||
+          direct === "team" ||
+          location.hash === "#build")))
   ) {
-    post("activity", { id: p.id, event: "projectVisit" }).catch(() => {});
-    dispose = buildPage(p, { main, e, post, signed: !!session.login });
+    if (!reviewId())
+      post("activity", { id: p.id, event: "projectVisit" }).catch(() => {});
+    dispose = buildPage(p, {
+      main,
+      e,
+      post,
+      signed: !!session.login,
+      pending: community.workDrafts,
+    });
     return;
   }
   const demoUrl = p.demoInfo?.url || p.url;
@@ -729,6 +749,7 @@ function detail(p) {
     );
   if (direct === "feedback" || location.hash === "#give-feedback")
     $(".links [data-a=feedback]")?.click();
+  if (!direct && !location.hash && !p.sample) showDrafts(p.id);
   if (p.sample) play(p.id);
   if (p.mine) insights(p);
   if (!p.sample) {
@@ -1468,7 +1489,20 @@ if (location.search === "?signin=failed") {
   history.replaceState(null, "", "/");
 }
 const buildReturn = sessionStorage.getItem("buildReturn");
-if (
+const resumeReview =
+  location.pathname === "/" &&
+  session.login &&
+  /^\/p\/[a-f0-9-]{36}\/review\/[a-f0-9-]{36}$/.test(buildReturn);
+if (resumeReview) {
+  for (const key of [
+    "buildReturn",
+    "joinProject",
+    "joinPrototype",
+    "agentReturn",
+  ])
+    sessionStorage.removeItem(key);
+  location.replace(buildReturn);
+} else if (
   location.pathname === "/" &&
   buildReturn &&
   /^[a-f0-9-]{36}$/.test(buildReturn)

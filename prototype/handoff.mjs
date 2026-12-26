@@ -89,13 +89,15 @@ try {
   });
   const errors = [];
   const tab = async (width) => {
-    const page = await browser.newPage({ viewport: { width, height: 890 } });
+    const page = await (
+      await browser.newContext({ viewport: { width, height: 890 } })
+    ).newPage();
     page.setDefaultTimeout(6500);
     page.on("pageerror", (err) => errors.push(err.message));
     return page;
   };
+  let visitor = await tab(390);
   const creator = await tab(1280),
-    visitor = await tab(390),
     other = await tab(1240);
   await creator.context().addCookies([{ url: base, name: "vr", value: token }]);
   await creator.goto(url + "#collaboration");
@@ -139,6 +141,28 @@ try {
     key = prompt.match(/Authorization: Bearer (\w+)/)[1],
     draft = endpoint.split("/").pop();
   assert.equal(endpoint, base + "/api/v1/contribution-drafts/" + draft);
+  const reviewUrl = url + "/review/" + draft;
+  assert.equal(visitor.url(), reviewUrl);
+  assert.ok(prompt.includes(reviewUrl));
+  await visitor.click(".copyReview");
+  assert.equal(await visitor.evaluate(() => window.copied), reviewUrl);
+  const initialTab = visitor;
+  visitor = await initialTab.context().newPage();
+  visitor.setDefaultTimeout(6000);
+  await initialTab.close();
+  await visitor.goto(base);
+  await visitor.waitForSelector(".resumeWork a");
+  assert.equal(
+    await visitor.getAttribute(".resumeWork a", "href"),
+    new URL(reviewUrl).pathname,
+  );
+  await visitor.evaluate(() => localStorage.clear());
+  await visitor.click(".resumeWork a");
+  await visitor.waitForSelector(".checkWork");
+  assert.equal(visitor.url(), reviewUrl);
+  console.log(
+    "Closed original tab, cleared local storage and resumed from homepage",
+  );
   assert.ok(!visitor.url().includes(key));
   const call = (page, action) =>
     page.request.post(base + "/api", {
@@ -250,7 +274,33 @@ try {
     dependencies: "No new dependencies.",
   };
   assert.equal((await send({ ...payload, revision: "stale" })).status, 409);
-  assert.equal((await send(payload)).status, 201);
+  const returned = await send(payload);
+  assert.equal(returned.status, 201);
+  assert.equal((await returned.json()).reviewUrl, reviewUrl);
+  await other.goto(reviewUrl);
+  await other.waitForSelector(".signReview");
+  assert.equal(other.url(), reviewUrl);
+  assert.ok(!(await other.innerText("body")).includes(idea));
+  await creator.goto(reviewUrl);
+  await creator.waitForSelector(".retryWork");
+  assert.ok(!(await creator.innerText("body")).includes(idea));
+  await creator.goto(url + "#collaboration");
+  await visitor.goto(url);
+  await visitor.waitForSelector(".resumeWork a");
+  await visitor.goto(url + "#work=" + draft);
+  await visitor.waitForSelector(".approveWork");
+  assert.equal(visitor.url(), reviewUrl);
+  await visitor.goto(base);
+  await visitor.click(".resumeWork a");
+  await visitor.waitForSelector(".approveWork");
+  await visitor.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.setItem(
+      "joinProject",
+      "00000000-0000-0000-0000-000000000000",
+    );
+    sessionStorage.setItem("agentReturn", "/agents");
+  });
   assert.equal((await send(payload)).status, 403);
   console.log("Real comparison, fictional offers and one-use return passed");
   assert.equal((await board(creator)).tasks.length, 0);
@@ -265,7 +315,35 @@ try {
   await visitor.fill("#code", code);
   await visitor.click("#verify button");
   await visitor.waitForSelector(".approveWork");
+  assert.equal(visitor.url(), reviewUrl);
   assert.match(await visitor.innerText(".approveWork"), /Approve/);
+  await other.click(".signReview");
+  await other.waitForSelector("#address");
+  // Model a second authenticated browser without sending a second sign-in email.
+  const account = db
+    .prepare("SELECT owner,handle FROM creators WHERE owner<>?")
+    .get(maker);
+  const secondToken = randomBytes(32).toString("hex");
+  db.prepare("insert into sessions values(?,?,?,?)").run(
+    secondToken,
+    account.owner,
+    account.handle,
+    Date.now() + 600000,
+  );
+  await other
+    .context()
+    .addCookies([{ url: base, name: "vr", value: secondToken }]);
+  await other.goto(base);
+  await other.waitForSelector(".approveWork");
+  assert.equal(other.url(), reviewUrl);
+  assert.ok((await other.innerText("body")).includes(idea));
+  console.log(
+    "Separate browser and creator isolation, old links, exact return after account sign-in passed",
+  );
+  await other.context().clearCookies();
+  await other.goto(base);
+  await other.waitForSelector(".pitch");
+  assert.equal(await other.locator(".resumeWork").count(), 0);
   assert.equal((await board(creator)).tasks.length, 0);
   await visitor.screenshot({ path: out + "approval.png" });
   await visitor.click(".approveWork");

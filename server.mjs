@@ -314,7 +314,7 @@ export const server = createServer(async (req, res) => {
       /^\/api\/v1\/contribution-drafts\/([a-f0-9-]{36})$/,
     );
     if (draftPath && req.method === "POST")
-      return send(await drafts.receive(req, draftPath[1], client), 201);
+      return send(await drafts.receive(req, draftPath[1], client, base), 201);
     const oneTime = path.match(/^\/api\/v1\/uploads\/([a-f0-9-]{36})$/);
     if (
       oneTime &&
@@ -467,7 +467,10 @@ export const server = createServer(async (req, res) => {
       req.method === "GET" &&
       url.searchParams.has("community")
     )
-      return send(social.state(owner, url.searchParams.get("community")));
+      return send({
+        ...social.state(owner, url.searchParams.get("community")),
+        workDrafts: drafts.pending(owner),
+      });
     if (path === "/api/admin") {
       if (
         req.method !== "GET" ||

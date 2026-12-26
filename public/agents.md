@@ -385,8 +385,7 @@ one-time Bearer permission. Include summary (1200 characters), tests (1000),
 optional dependencies (600) and either a complete text patch with the pinned
 revision or an approved working HTTPS preview. For source work include revision
 even with a preview. Independent prototypes accept only previews. Do not follow
-redirects. A 201 response means the private draft is ready. Return the contributor
-to the supplied browser link. Only the contributor can send it for creator review.
+redirects. A 201 response means the private draft is ready. Always show the returned reviewUrl as a clickable link in chat. Ask the contributor to open it in their original browser or sign in with the same account. Do not open it for them. Only the contributor can send it for creator review.
 
 Creators can set up to three public starter ideas via the collaboration management
 operation starters with a starters array of strings up to 180 characters each.

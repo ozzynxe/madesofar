@@ -125,7 +125,14 @@ export function handoff({
       return { task };
     });
   }
-  async function receive(req, draft, client) {
+  function pending(owner) {
+    return sql(
+      "SELECT id,draft,expires,result IS NOT NULL AS ready FROM workDrafts WHERE actor=? AND expires>? ORDER BY ready DESC,expires DESC",
+      hash(owner),
+      now(),
+    );
+  }
+  async function receive(req, draft, client, base) {
     if (limited("stage:" + client, 40)) fail("Try again later.", 429);
     const key = req.headers.authorization?.match(
       /^Bearer ([0-9a-f]{64})$/,
@@ -196,9 +203,10 @@ export function handoff({
       fail("Permission used.", 409);
     return {
       state: "private",
+      reviewUrl: base + "/p/" + row.id + "/review/" + draft,
       message:
-        "Return to the original browser to review. Nothing has been sent to the creator.",
+        "Give the contributor the reviewUrl as a clickable link in chat. Ask them to open it in the browser where they started or sign in with the same account. Do not open it on their behalf. Nothing has been sent to the creator.",
     };
   }
-  return { browser, receive, login };
+  return { browser, receive, login, pending };
 }
