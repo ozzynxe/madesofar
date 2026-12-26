@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export function creatorTools({ db, sql, run, social, access }) {
+export function creatorTools({ db, sql, run, social, access, buttons }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projectUpdates(id TEXT, entry TEXT PRIMARY KEY, created INTEGER, message TEXT);
     CREATE INDEX IF NOT EXISTS updateOrder ON projectUpdates(id,created DESC);
@@ -47,6 +47,7 @@ export function creatorTools({ db, sql, run, social, access }) {
     )[0];
     return {
       ...traffic,
+      buttons: buttons?.stats(id),
       ...counts,
       updates: sql("SELECT count(*) n FROM projectUpdates WHERE id=?", id)[0].n,
     };

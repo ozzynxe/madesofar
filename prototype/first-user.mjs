@@ -64,7 +64,7 @@ try {
     await page.goto(base + path);
     await el("nav .brand").waitFor();
   };
-  await visit("/");
+  await visit("/explore");
   assert.equal(await el(".poster").first().getAttribute("data-id"), "guest");
   assert.equal(
     await el("[data-id=account] .accessTag").innerText(),
@@ -72,7 +72,7 @@ try {
   );
   assert.equal(await el("[data-id=guest] .accessTag").innerText(), "No signup");
   for (const id of ids) {
-    await visit("/");
+    await visit("/explore");
     await click('[data-id="' + id + '"] .preview');
     await el(".details .art." + id).waitFor();
     await visit("/p/" + id);
@@ -87,7 +87,7 @@ try {
     await el("#feedback textarea:focus").waitFor();
     assert.equal(page.url(), base + "/p/account");
   }
-  await visit("/");
+  await visit("/explore");
   await click("[data-id=guest] [data-a=feedback]");
   await el("#feedback textarea:focus").waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -364,7 +364,7 @@ try {
   assert.equal(await invitation.inputValue(), draft);
   const close = () => click('dialog [data-a="close"]');
   await close();
-  await guest.goto(base + "/");
+  await guest.goto(base + "/explore");
   await intercept(guest);
   await guest.locator('[data-id="' + id + '"] [data-a="shareProject"]').click();
   assert.match(
@@ -377,7 +377,7 @@ try {
   ).searchParams.get("text");
   assert.ok(visitorText.includes(base + "/p/" + id));
   assert.doesNotMatch(visitorText, /I'm building|Private observations/);
-  assert.equal(guest.url(), base + "/");
+  assert.equal(guest.url(), base + "/explore");
   await guest.goto(base + "/p/" + other);
   await guest.locator('.back [data-a="shareProject"]').click();
   await guest.locator(".projectShare .shareWarning").waitFor();
@@ -454,7 +454,7 @@ try {
     .waitFor();
   await close();
   await guest.close();
-  await visit("/");
+  await visit("/explore");
   await click("[data-a=exploreProjects]");
   assert.equal(await el("#creations:focus").count(), 1);
   await click(".welcome [data-a=publish]");

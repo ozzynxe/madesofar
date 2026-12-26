@@ -1,4 +1,4 @@
-const runner = `<svg class="runner" aria-hidden="true" viewBox="0 0 375 175" fill="none" stroke="#181813" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+export const runner = `<svg class="runner" aria-hidden="true" viewBox="0 0 375 175" fill="none" stroke="#181813" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
 <path d="M10 105q55-55 87-33c24 20-21 42-28 15S131 39 170 65" stroke="#2548ee" stroke-width="2.4" stroke-dasharray="6 8"/>
 <path d="m105 147 50-2m-20 11 67-3m50 6 55-2" stroke-width="2"/>
 <path d="M211 111q-20 37-54 9m79-12q27-29 39 25" stroke-width="8"/>

@@ -103,14 +103,10 @@ function instant(board, p) {
   );
 }
 
-export function collaboration({
-  db,
-  sql,
-  run,
-  social,
-  onSubmission,
-  prototypeProject,
-}) {
+function prototypes(board, p) {
+  return board.enabled && (board.prototypes ?? instant(board, p));
+}
+export function collaboration({ db, sql, run, social, onSubmission }) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY,data TEXT NOT NULL)",
   );
@@ -128,6 +124,7 @@ export function collaboration({
     return {
       enabled: board.enabled,
       instant: instant(board, p),
+      prototypes: prototypes(board, p),
       open: board.enabled
         ? board.tasks.filter((t) => t.status === "open").length
         : 0,
@@ -250,6 +247,7 @@ export function collaboration({
           ],
       enabled: board.enabled,
       instant: instant(board, p),
+      prototypes: prototypes(board, p),
       tasks,
     };
   }
@@ -336,15 +334,17 @@ export function collaboration({
           fail("Share source with a recognized open-source license first.");
         board.instantRepository = body.instant ? p.source.repository : null;
       }
+      if (body.prototypes !== undefined) {
+        if (typeof body.prototypes !== "boolean")
+          fail("Choose whether to accept prototypes.");
+        board.prototypes = body.prototypes;
+      }
       board.enabled = body.enabled;
       return finish();
     }
     if (op === "create" || op === "propose" || op === "prototype") {
       const prototype = op === "prototype";
-      if (prototype)
-        requireState(
-          id === prototypeProject && p.source?.remixable && instant(board, p),
-        );
+      if (prototype) requireState(prototypes(board, p));
       const proposed = op !== "create";
       requireState(
         board.enabled &&
@@ -360,7 +360,7 @@ export function collaboration({
         ).length >= 3
       )
         fail("Finish or withdraw an active proposal first.", 409);
-      const start = proposed && instant(board, p);
+      const start = prototype || (proposed && instant(board, p));
       const task = randomUUID();
       board.tasks.unshift({
         task,

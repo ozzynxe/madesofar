@@ -1,3 +1,4 @@
+import { landing, configure, embed, invitations, house } from "./embed.mjs";
 import { sharing } from "./sharing.mjs";
 import { projectStudio, recognition } from "./studio.mjs";
 import { houseCover, mast, mainFeeds, tabs, card, note } from "./board.mjs";
@@ -46,7 +47,8 @@ const categories = [
 const session = await (await fetch("/session")).json();
 $("footer").insertAdjacentHTML(
   "beforeend",
-  btn("tour", "How it works") +
+  '<span class="houseButton"></span>' +
+    btn("tour", "How it works") +
     btn("agentShare", "Share through my agent") +
     (session.earlyAccess
       ? '<span class="accessInfo">Free during early access. No credit card required.</span>'
@@ -258,7 +260,7 @@ function navigate(path) {
   scrollTo(0, 0);
 }
 const routes = {
-  Explore: "/",
+  Explore: "/explore",
   Exchange: "/exchange",
   Saved: "/saved",
   "My projects": "/my-projects",
@@ -288,11 +290,16 @@ function render() {
       : handle()
         ? "@" + handle()
         : view) + " · Made So Far";
-  if (location.pathname === "/")
-    document.title = "Made So Far · Find apps to remix with AI";
+  const homePage =
+    location.pathname === "/" && !location.search.startsWith("?feed=");
+  if (homePage) document.title = "Made So Far · Turn users into collaborators";
+  const own = list.find((p) => p.id === house && p.collaboration?.enabled);
+  $(".houseButton").innerHTML = own
+    ? embed(house, "improve", "mascot", "light").html
+    : "";
   $("nav").innerHTML =
     btn(
-      "Explore",
+      "Home",
       '<img alt="" src="/mark.svg" width="38" height="38">Made So Far',
       "brand",
     ) +
@@ -302,7 +309,9 @@ function render() {
         btn(
           v,
           i(["compass", "repeat-2", "bookmark", "folder"][n]) + v,
-          location.pathname !== "/agents" && view === v ? "selected" : "",
+          !homePage && location.pathname !== "/agents" && view === v
+            ? "selected"
+            : "",
         ),
       )
       .join("") +
@@ -379,6 +388,10 @@ function render() {
       "<h2>Project unavailable</h2>" + btn("Explore", "Back to Explore");
     return;
   }
+  if (homePage) {
+    main.innerHTML = landing(list);
+    return;
+  }
   const explore = view === "Explore";
   main.innerHTML =
     mast(view) +
@@ -445,7 +458,7 @@ function changeFeed(index) {
     Remixable: "remix",
     "Needs feedback": "feedback",
   }[feed];
-  history.replaceState(null, "", slug ? "/?feed=" + slug : "/");
+  history.replaceState(null, "", slug ? "/explore?feed=" + slug : "/explore");
   sort = "Default";
   render();
   $(".feeds .current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -588,6 +601,14 @@ function paint() {
   document.querySelectorAll(".card .art").forEach((a) => (a.inert = true));
 }
 function detail(p) {
+  const referral = new URLSearchParams(location.search).get("button");
+  const requested =
+    referral ||
+    (location.hash.startsWith("#join-") ? location.hash.slice(6) : "");
+  const direct =
+    requested && invitations(p).includes(requested) ? requested : "";
+  if (direct && referral && !p.mine && !p.sample)
+    post("button", { id: p.id, event: "visit" }).catch(() => {});
   const demoUrl = p.demoInfo?.url || p.url;
   const home = !p.demo && isHome(demoUrl, location.origin);
   const external = p.demoInfo?.mode === "external";
@@ -677,6 +698,7 @@ function detail(p) {
   }
   if (!p.sample)
     creationSections(p, {
+      direct,
       post,
       signed: !!session.login,
       left: $(".details>div"),
@@ -686,6 +708,11 @@ function detail(p) {
       editor,
       hasBoard,
     });
+  if (requested && !direct)
+    toast(
+      "That invitation is no longer available. See the current options below.",
+    );
+  if (direct === "feedback") $(".links [data-a=feedback]")?.click();
   if (p.sample) play(p.id);
   if (p.mine) insights(p);
   if (!p.sample) {
@@ -1140,7 +1167,7 @@ document.onsubmit = async (ev) => {
         const panel = document.createElement("section");
         panel.className = "publishedNext";
         panel.innerHTML = `<div class="publishHeading"><strong>${i("check")} Your project is ${d.visibility === "public" ? "public" : "unlisted"}</strong>${btn("dismissNext", i("x"), "", "Dismiss")}</div>
-          <div class="afterShare"></div>
+          <div class="installNext"><div><strong>${active.remix ? "Give your version its own button" : "Invite people from your app"}</strong><p>Choose a button and get instructions for your agent.</p></div><button class="primary" data-a="configure">Add to your app →</button></div><div class="afterShare"></div>
           <div class="nextTask">${f.job?.() ? '<button class="soft" type="button" id="seeTask">View opportunity</button>' : community.me && d.visibility === "public" && d.question && !Number(d.testers) ? '<a href="/exchange">Request testers →</a>' : ""}${Number(d.testers) ? "Your tester request is in Exchange." : ""}</div>`;
         main.prepend(panel);
         sharing(panel.querySelector(".afterShare"), active, { e, i });
@@ -1196,7 +1223,13 @@ document.onclick = async (ev) => {
   if (!a) return;
   ev.preventDefault();
   try {
-    if (a === "makeVersion") return remixDialog(p, { dialog, e, editor });
+    if (a === "Home") {
+      await load();
+      navigate("/");
+      return;
+    }
+    if (a === "configure" && p?.mine) return configure(p, dialog, post);
+    if (a === "makeVersion") return remixDialog(p, { dialog, e, editor, post });
     if (a === "creator") {
       location.assign(ev.target.closest("a").href);
       return;

@@ -107,6 +107,75 @@ try {
     visitor = await tab();
   const board = async (page) =>
     (await page.request.get(base + "/api?board=" + id)).json();
+  const buttons = process.env.MSF_BUTTON_TEST === "1",
+    links = {};
+  if (buttons) {
+    for (const width of [390, 1280]) {
+      await maker.setViewportSize({ width, height: 940 });
+      await maker.goto(base);
+      await maker.waitForSelector(".makerHome");
+      await maker.evaluate(() => document.fonts.ready);
+      await maker.screenshot({
+        path: "output/remix/landing" + width + ".png",
+        fullPage: true,
+      });
+      assert.ok(
+        await maker.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await maker.click(".pitchActions button");
+      await maker.waitForSelector("#editor [name=url]");
+      await maker.click("dialog [data-a=close]");
+      await maker.click(".sheetFoot a");
+      await maker.waitForSelector("#collaboration:not([hidden])");
+    }
+    await maker.setViewportSize({ width: 375, height: 820 });
+    await maker.click("#creatorDesk [data-a=configure]");
+    await maker.waitForSelector(".kit");
+    assert.ok(
+      await maker
+        .locator("dialog")
+        .evaluate((d) => d.scrollWidth <= d.clientWidth),
+    );
+    await maker.screenshot({ path: "output/remix/kit.png" });
+    await maker
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    for (const kind of ["feedback", "team", "prototype", "remix", "improve"]) {
+      await maker.selectOption(".kit [name=invitation]", kind);
+      links[kind] = await maker.getAttribute(".kitPreview a", "href");
+      assert.equal(links[kind], url + "?button=" + kind);
+    }
+    for (const style of ["mascot", "badge", "text"])
+      for (const theme of ["light", "dark", "transparent"]) {
+        await maker.selectOption(".kit [name=style]", style);
+        await maker.selectOption(".kit [name=theme]", theme);
+        await maker.click("#kitHTML");
+        const snippet = await maker.evaluate(() =>
+          navigator.clipboard.readText(),
+        );
+        assert.ok(
+          snippet.includes(links.improve) && !snippet.includes("<script"),
+        );
+        assert.equal(snippet.includes("<svg"), style !== "text");
+        await maker.click("#kitAgent");
+        assert.ok(
+          (await maker.evaluate(() => navigator.clipboard.readText())).includes(
+            snippet,
+          ),
+        );
+      }
+    await maker.click("dialog [data-a=close]");
+    await visitor.goto(links.feedback);
+    await visitor.waitForSelector("#feedback textarea:focus");
+    await visitor.fill(
+      "#feedback textarea:focus",
+      "A sample test comment about the offer",
+    );
+    await visitor.click("#publicEntry button.primary");
+    await visitor.waitForSelector("text=A sample test comment about the offer");
+  }
   const previews = {
     remix: html
       .replaceAll("Northwind Studio", "Studio One")
@@ -143,24 +212,37 @@ try {
       await page.click(form + " button.primary");
     };
     try {
-      await page.goto(base);
-      await page.waitForSelector(".remixCard");
-      await page.screenshot({ path: "output/remix/home-" + arm + ".png" });
-      await page.click("[data-a=exploreProjects]");
-      await page.click(".card [data-a=open]");
-      await page.waitForSelector(".invitation");
-      assert.equal(await page.locator("[data-invite]").count(), 3);
-      assert.equal(
-        await page.locator(".invitation .primary").getAttribute("data-invite"),
-        arm,
-      );
-      assert.ok(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      );
-      await page.screenshot({ path: "output/remix/" + arm + ".png" });
-      await page.click(".invitation .primary");
+      if (buttons) {
+        await page
+          .context()
+          .grantPermissions(["clipboard-read", "clipboard-write"]);
+        await page.goto(links[arm]);
+        if (arm === "remix") {
+          await page.click("#copyPlan");
+          await page.waitForSelector(".remixDialog [role=status]:not(:empty)");
+        }
+      } else {
+        await page.goto(base + "/explore");
+        await page.waitForSelector(".remixCard");
+        await page.screenshot({ path: "output/remix/home-" + arm + ".png" });
+        await page.click("[data-a=exploreProjects]");
+        await page.click(".card [data-a=open]");
+        await page.waitForSelector(".invitation");
+        assert.equal(await page.locator("[data-invite]").count(), 3);
+        assert.equal(
+          await page
+            .locator(".invitation .primary")
+            .getAttribute("data-invite"),
+          arm,
+        );
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        await page.screenshot({ path: "output/remix/" + arm + ".png" });
+        await page.click(".invitation .primary");
+      }
       if (arm === "remix") {
         await page.fill("#idea", "Adapt for freelance designers");
         const instructions = await page.inputValue(".remixDialog [readonly]");
@@ -188,6 +270,13 @@ try {
         assert.equal(remix.remix.id, id);
         assert.equal(remix.remix.revision, source.revision);
         assert.equal(remix.remix.creator, "maker");
+        if (buttons) {
+          await page.click(".publishedNext [data-a=configure]");
+          assert.equal(
+            await page.getAttribute(".kitPreview a", "href"),
+            base + "/p/" + remix.id + "?button=feedback",
+          );
+        }
       } else {
         const title = arm + " offer",
           summary = "Compare a sample offer",
@@ -224,12 +313,63 @@ try {
       throw err;
     }
   }
-  for (const row of trial.report(0)) {
-    assert.equal(row.shown, 1);
-    assert.equal(row.clicked, 1);
-    assert.equal(row.completed, 1);
-    assert.equal(row[row.variant], 1);
-  }
+  if (buttons) {
+    await maker.goto(url);
+    await maker.click(".installNext summary");
+    await maker.waitForSelector(".buttonStats dd");
+    const totals = await maker.locator(".buttonStats dd").allTextContents();
+    console.log("Button results", totals);
+    assert.deepEqual(totals, ["4", "1", "1", "1", "1", "1", "0"]);
+    assert.ok(trial.report(0).every((r) => !r.shown));
+    const other = "abcdef01-2345-4678-90ab-123456789012";
+    db.prepare("insert into projects values(?,?,?)").run(
+      other,
+      "member:maker",
+      JSON.stringify({
+        title: "Private code",
+        url: "https://example.net",
+        description: "A prototype trial",
+        category,
+        visibility: "public",
+      }),
+    );
+    await maker.goto(base + "/p/" + other);
+    await maker.click("#creatorDesk [data-a=configure]");
+    maker.once("dialog", (d) => d.accept());
+    await maker.click("#kitEnable");
+    await maker.waitForSelector('.kitPreview a[href*="button=prototype"]');
+    const direct = await maker.getAttribute(".kitPreview a", "href");
+    const tester = await tab("newtester");
+    await tester.goto(direct);
+    await tester.waitForSelector("#prototypeForm");
+    for (const [key, value] of Object.entries({
+      title: "Alternate flow",
+      criteria: "Change the offer",
+      summary: "Check the cap",
+      preview: "https://example.org/prototype",
+    }))
+      await tester.fill("#prototypeForm [name=" + key + "]", value);
+    await tester.click("#prototypeForm button");
+    await tester.waitForSelector("#seePrototype");
+    const submitted = await (
+      await maker.request.get(base + "/api?board=" + other)
+    ).json();
+    assert.equal(submitted.tasks[0].status, "review");
+    assert.ok(!submitted.base);
+    maker.once("dialog", (d) => d.accept());
+    await maker.click("#kitEnable");
+    await maker.waitForSelector('.kitPreview a[href*="button=improve"]');
+    await tester.goto(direct);
+    await tester.waitForSelector(".details");
+    assert.equal(await tester.locator("#prototypeForm").count(), 0);
+    console.log("Without source, opt-in and withdrawal passed");
+  } else
+    for (const row of trial.report(0)) {
+      assert.equal(row.shown, 1);
+      assert.equal(row.clicked, 1);
+      assert.equal(row.completed, 1);
+      assert.equal(row[row.variant], 1);
+    }
   await maker.goto(base + "/admin");
   await maker.waitForSelector(
     "#results section:has-text('Vennick') table tbody tr",

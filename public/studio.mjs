@@ -120,6 +120,19 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       b.onclick = () => update(rows[b.dataset.index]);
   }
   function counts(stats) {
+    const b = stats.buttons;
+    if (b)
+      host.querySelector(".buttonStats").innerHTML = [
+        [b.visitors, "Visitors"],
+        [b.starts, "Remix starts"],
+        [b.remixes, "Public remixes"],
+        [b.improvements, "Improvements"],
+        [b.prototypes, "Prototypes"],
+        [b.feedback, "Feedback"],
+        [b.returningPeople, "Returning contributors"],
+      ]
+        .map(([n, k]) => `<div><dt>${k}</dt><dd>${n}</dd></div>`)
+        .join("");
     host.querySelector(".deskStats").innerHTML = [
       [stats.visits, "Visits"],
       [stats.opens, "App opens"],
@@ -249,6 +262,7 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
   host.innerHTML = `<div class="deskTitle"><b>${i("chart-no-axes-column")} Your dashboard</b><button class="refreshDesk">${i("refresh-cw")} Refresh</button></div>
  <dl class="deskStats"><dt>Loading results…</dt></dl>
  <p>Visits and app opens count actions over 30 days, excluding your own. Feedback and updates are all-time. Only you see this dashboard.</p>
+ <div class="installNext"><button class="primary" data-a="configure">Add to your app →</button><details><summary>Button results · 30 days</summary><dl class="deskStats buttonStats"></dl><small>Visitors followed a button link. Starts count people who copied remix instructions. Submissions and public remixes count after a visit. Returning contributors participated on multiple UTC days. Links may be forwarded.</small></details></div>
  <div class="studioActions"><button class="primary invite" data-a="shareProject">${i("share-2")} Share project</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
   host.querySelector(".addUpdate").onclick = () => update();
   for (const [cls, mode] of [

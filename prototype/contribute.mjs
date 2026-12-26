@@ -305,8 +305,22 @@ try {
     (await (await visitor.request.get(base + "/briefs/" + id)).json()).instant,
     true,
   );
-  await worker.goto(projectURL);
-  await worker.getByText("Build with me", { exact: true }).click();
+  if (!mode) {
+    await owner.reload();
+    await owner.click("#creatorDesk [data-a=configure]");
+    const button = await owner.locator(".kitPreview a").getAttribute("href");
+    assert.equal(button, projectURL + "?button=improve");
+    await close(owner);
+    await worker.goto(base);
+    assert.equal(
+      await worker.locator(".houseButton a").getAttribute("href"),
+      button,
+    );
+    await worker.goto(button);
+  } else {
+    await worker.goto(projectURL);
+    await worker.click(".links .improve");
+  }
   if (snapshot) await worker.screenshot({ path: join(snapshot, "start.png") });
   await op(worker, "start");
   await worker.locator(".packageDownload").waitFor();

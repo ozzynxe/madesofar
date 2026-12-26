@@ -1,3 +1,4 @@
+import { referrals } from "./referrals.mjs";
 import { invitationTrial, pilot } from "./invitations.mjs";
 import { creatorTools } from "./creator.mjs";
 import { curation, verifyRepository } from "./curation.mjs";
@@ -67,11 +68,12 @@ CREATE TABLE IF NOT EXISTS comments(id TEXT, owner TEXT, data TEXT);`);
 const sql = (q, ...a) => db.prepare(q).all(...a);
 const run = (q, ...a) => db.prepare(q).run(...a);
 const trial = invitationTrial(db);
+const buttons = referrals(db);
 const social = community(db, sql, run);
 const access = commercial(db);
 const discovery = curation(db, limited);
 social.access = access;
-const studio = creatorTools({ db, sql, run, social, access });
+const studio = creatorTools({ db, sql, run, social, access, buttons });
 const member = accounts(db),
   challengesFor = challenges();
 function save(key, owner, row, data, demoChanged = false) {
@@ -80,13 +82,15 @@ function save(key, owner, row, data, demoChanged = false) {
   if (!row) access.launch(key, owner, data);
   const previous = row ? JSON.parse(row.data) : null;
   const firstRemix = creation.saved(key, owner, previous, data);
-  if (firstRemix && data.remix.id === pilot) {
+  if (firstRemix) {
     const parent = sql(
       "select owner,json_extract(data,'$.url') url from projects where id=?",
-      pilot,
+      data.remix.id,
     )[0];
-    if (parent && parent.owner !== owner && parent.url !== data.url)
-      trial.complete(owner, "remix", key);
+    if (parent && parent.owner !== owner && parent.url !== data.url) {
+      buttons.event(data.remix.id, owner, "remix", key);
+      if (data.remix.id === pilot) trial.complete(owner, "remix", key);
+    }
   }
   social.update(key, owner, previous, data, demoChanged);
   if (previous && !previous.sample) {
@@ -152,8 +156,9 @@ const boards = collaboration({
   sql,
   run,
   social,
-  prototypeProject: pilot,
+
   onSubmission: (id, actor, kind, task) => {
+    buttons.event(id, actor, kind, task);
     if (id === pilot) trial.complete(actor, kind, task);
   },
 });
@@ -368,6 +373,7 @@ export const server = createServer(async (req, res) => {
                 path.startsWith("/@") ||
                 [
                   "/exchange",
+                  "/explore",
                   "/agents",
                   "/share",
                   "/my-projects",
@@ -568,6 +574,7 @@ export const server = createServer(async (req, res) => {
           user.login,
         );
         access.register(user.owner);
+        if (!session) buttons.login(owner, user.owner);
         if (!session)
           trial.login(
             owner,
@@ -724,6 +731,26 @@ export const server = createServer(async (req, res) => {
       )
     )
       return send(grants.handle(body, session?.owner, client, base));
+    if (action === "button") {
+      if (
+        req.headers.origin !== base ||
+        typeof id !== "string" ||
+        limited("button:" + client, 90)
+      )
+        return send({}, 403);
+      const row = get(id),
+        p = row && JSON.parse(row.data);
+      if (!p || p.sample || row.owner === owner) return send({}, 403);
+      if (body.event === "visit") buttons.arrive(id, owner);
+      else if (
+        body.event === "start" &&
+        p.source?.remixable &&
+        p.visibility === "public"
+      )
+        buttons.event(id, owner, "start");
+      else return send({}, 400);
+      return send({ ok: true });
+    }
     if (action === "invitation") {
       if (limited("invitation:" + client, 90)) return send({}, 429);
       const row = get(pilot),
@@ -1187,6 +1214,7 @@ export const server = createServer(async (req, res) => {
           )
         )
           return false;
+        buttons.event(id, owner, "feedback", report);
         access.response(id, row.owner, owner, "reports");
         run(
           "insert into reports values(?,?,?,?)",
@@ -1238,6 +1266,7 @@ export const server = createServer(async (req, res) => {
           "contributionPatches",
           "snapshots",
           "projectTraffic",
+          "buttonEvents",
           "projectUpdates",
           "comments",
           "actions",
@@ -1278,6 +1307,8 @@ export const server = createServer(async (req, res) => {
           message: field("message", 1200, true),
         }),
       );
+      if (row.owner !== owner)
+        buttons.event(id, owner, "feedback", randomUUID());
       if (String(body.message).trim().length >= 20)
         access.response(id, row.owner, owner, "comments");
       else if (row.owner !== owner && row.owner !== "seed") {

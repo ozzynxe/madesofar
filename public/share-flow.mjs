@@ -126,7 +126,7 @@ export function shareFlow({
     return node;
   };
   const start =
-    page(`<aside>Use a public link to your working app. Your app stays on its current host. You decide who can see it and whether to invite remixes.</aside>
+    page(`<aside>Paste a public link to your working app. It stays on its current host. After publishing, choose a button and get installation instructions for your agent.</aside>
     <button class="flowNext" type="button">Choose what you need ${i("arrow-right")}</button>
     <details class="agentHelp"><summary>Share through my agent</summary>
     <aside>Paste these instructions into your coding agent. You’ll get a draft to review here.</aside>

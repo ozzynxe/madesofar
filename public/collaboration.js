@@ -172,6 +172,7 @@ export function boardUI({
       ...p.collaboration,
       enabled: board.enabled,
       instant: board.instant,
+      prototypes: board.prototypes,
       opportunities: board.tasks
         .filter((t) => t.status === "open" && !t.proposed)
         .map((t) => t.title),
