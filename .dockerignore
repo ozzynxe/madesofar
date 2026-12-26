@@ -12,6 +12,8 @@
 !agents.mjs
 !collaboration.mjs
 !source.mjs
+!objects.mjs
+!upload-grants.mjs
 !snapshots.mjs
 !creations.mjs
 !signin.mjs

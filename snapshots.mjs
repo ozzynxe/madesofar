@@ -1,24 +1,19 @@
 import { randomUUID, createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { fromBufferPromise } from "yauzl";
-import { zipSync } from "fflate";
+import { Zip, ZipDeflate } from "fflate";
+import { objectStore } from "./objects.mjs";
+import { scan, excluded, identify, fail, max } from "./public/source-check.mjs";
 
-function fail(message, sourceStatus = 400) {
-  throw Object.assign(Error(message), { sourceStatus });
-}
-const normalize = (text) => text.trim().replace(/\s+/g, " ");
-const mit =
-  'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
-const max = 1500000;
 export async function inspectZip(raw) {
   if (!Buffer.isBuffer(raw) || !raw.length || raw.length > max)
-    fail("Choose a ZIP up to 1.5 MB.");
+    fail("Choose a ZIP up to 25 MB.");
   try {
     const zip = await fromBufferPromise(raw, {
       lazyEntries: true,
       strictFileNames: true,
     });
-    if (zip.entryCount > 600) fail("Include at most 600 files and folders.");
+    if (zip.entryCount > 5000) fail("Include at most 5,000 files and folders.");
     let total = 0;
     const files = new Map(),
       seen = new Set(),
@@ -39,9 +34,8 @@ export async function inspectZip(raw) {
             /[. ]$|[\\:\x00-\x1f\x7f<>|?*"\u202a-\u202e\u2066-\u2069]/.test(
               s,
             ) ||
-            /^(?:con|nul|prn|aux|com\d|lpt\d)(?:\.|$)|^(?:__proto__|constructor|\.git|\.svn|\.hg|\.ssh|\.aws|\.npmrc|\.netrc|\.env(?!\.example$).*|node_modules|credentials|id_rsa|id_ed25519|__MACOSX|\.DS_Store)$|\.(?:pem|pfx|p12|key|sqlite.*|db|zip|tar|gz|7z|exe)$/i.test(
-              s,
-            ),
+            /^(?:con|nul|prn|aux|com\d|lpt\d)(?:\.|$)/i.test(s) ||
+            excluded(s),
         )
       )
         fail(
@@ -63,49 +57,62 @@ export async function inspectZip(raw) {
         continue;
       }
       if (
-        (total += entry.uncompressedSize) > 6000000 ||
-        entry.uncompressedSize > 2000000
+        (total += entry.uncompressedSize) > 100000000 ||
+        entry.uncompressedSize > 15000000
       )
-        fail("Limit expanded source to 6 MB and each file to 2 MB.");
-      const stream = await zip.openReadStreamPromise(entry),
-        chunks = [];
-      for await (const chunk of stream) chunks.push(chunk);
-      const bytes = Buffer.concat(chunks);
-      if (crc32(bytes) !== entry.crc32) fail("Corrupt ZIP entry.");
-      if (
-        /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{25,}|AKIA[A-Z0-9]{16}|(?:api[_-]?key|password|secret|access_token)\s*[:=]\s*["']?[A-Za-z0-9+_/-]{16,}/i.test(
-          bytes.toString("latin1"),
-        )
-      )
-        fail(
-          "Possible credential in " + name + ". Remove it before uploading.",
-        );
-      files.set(name, bytes);
+        fail("Limit expanded source to 100 MB and each file to 15 MB.");
+      files.set(name, entry);
     }
     if (!files.size) fail("The archive is empty.");
     const names = [...files.keys()].sort(),
       root = names[0].split("/")[0] + "/",
       prefix = names.every((n) => n.startsWith(root)) ? root : "";
-    const clean = Object.create(null);
-    let licenseText = "";
+    const warnings = new Set(),
+      parts = [],
+      paths = [];
+    let licenseText = "",
+      count = 0,
+      size = 0;
+    const writer = new Zip((err, chunk) => {
+      if (err) throw err;
+      if ((size += chunk.length) > max) fail("The repacked ZIP exceeds 25 MB.");
+      parts.push(chunk);
+    });
     for (const name of names) {
-      const path = name.slice(prefix.length),
-        bytes = files.get(name);
-      clean[path] = [bytes, { mtime: new Date(2020, 0, 1) }];
-      if (/^license(?:\.txt|\.md)?$/i.test(path))
+      const entry = files.get(name),
+        path = name.slice(prefix.length);
+      const stream = await zip.openReadStreamPromise(entry),
+        bytes = Buffer.alloc(entry.uncompressedSize);
+      let offset = 0;
+      for await (const c of stream) {
+        bytes.set(c, offset);
+        offset += c.length;
+      }
+      if (offset !== bytes.length || crc32(bytes) !== entry.crc32)
+        fail("Corrupt ZIP entry.");
+      total += await scan(path, bytes, warnings);
+      if (total > 100000000) fail("Expanded source exceeds 100 MB.");
+      if (/^license(?:\.txt|\.md)?$/i.test(path)) {
+        if (++count > 1 || bytes.length > 64000)
+          fail("Use one top-level license file up to 64 KB.");
         licenseText = bytes.toString("utf8");
+      }
+      paths.push(path);
+      const file = new ZipDeflate(path, { level: 3 });
+      file.mtime = new Date(2020, 0, 1);
+      writer.add(file);
+      for (let i = 0; i < bytes.length; i += 65536)
+        file.push(bytes.subarray(i, i + 65536), i + 65536 >= bytes.length);
+      if (!bytes.length) file.push(bytes, true);
     }
-    const license =
-      normalize(
-        licenseText.replace(/^\s*MIT License\s+Copyright [^\n]{1,240}\n/i, ""),
-      ) === mit
-        ? "MIT"
-        : null;
-    const data = Buffer.from(zipSync(clean, { level: 3 }));
-    if (data.length > max) fail("The repacked ZIP exceeds 1.5 MB.");
+    writer.end();
+    const license = identify(licenseText),
+      data = Buffer.concat(parts, size);
     return {
       data,
-      files: Object.keys(clean),
+      files: paths,
+      warnings: [...warnings],
+      expanded: total,
       license,
       licenseText: license ? licenseText : null,
       revision: createHash("sha256").update(data).digest("hex"),
@@ -118,16 +125,40 @@ export async function inspectZip(raw) {
   }
 }
 
-export function snapshots({ db, sql, run, limited, origin }) {
+export function snapshots({
+  db,
+  sql,
+  run,
+  limited,
+  origin,
+  objects = objectStore(),
+}) {
   db.exec(`CREATE TABLE IF NOT EXISTS snapshots(token TEXT PRIMARY KEY,owner TEXT,id TEXT,revision TEXT,created INTEGER,files TEXT,license TEXT,notice TEXT,data BLOB, UNIQUE(id,revision));
  CREATE INDEX IF NOT EXISTS snapshotOwner ON snapshots(owner)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS sourceObjects(token TEXT PRIMARY KEY,bytes INTEGER,details TEXT);
+ CREATE TABLE IF NOT EXISTS sourceTrash(token TEXT PRIMARY KEY);
+ CREATE TRIGGER IF NOT EXISTS dropSource AFTER DELETE ON snapshots BEGIN
+ INSERT OR IGNORE INTO sourceTrash SELECT token FROM sourceObjects WHERE token=old.token;
+ DELETE FROM sourceObjects WHERE token=old.token;
+ END;`);
   const clean = () =>
     run(
       "DELETE FROM snapshots WHERE id IS NULL AND created<?",
       Date.now() - 3600000,
     );
-  clean();
-  setInterval(clean, 600000).unref();
+  async function collect() {
+    clean();
+    for (const { token } of sql("SELECT token FROM sourceTrash LIMIT 100")) {
+      if (token === pending) continue;
+      await objects.remove(token);
+      run("DELETE FROM sourceTrash WHERE token=?", token);
+    }
+  }
+  let pending;
+  const sweep = () =>
+    collect().catch(() => console.warn("Source cleanup will retry."));
+  sweep();
+  setInterval(sweep, 60000).unref();
   let busy = false;
   function review(owner, token) {
     const row = sql(
@@ -138,6 +169,10 @@ export function snapshots({ db, sql, run, limited, origin }) {
     )[0];
     if (!row) fail("Upload unavailable or expired. Upload again.", 409);
     return {
+      ...JSON.parse(
+        sql("SELECT details FROM sourceObjects WHERE token=?", token)[0]
+          ?.details || "{}",
+      ),
       upload: token,
       revision: row.revision,
       files: JSON.parse(row.files),
@@ -145,10 +180,10 @@ export function snapshots({ db, sql, run, limited, origin }) {
       openSource: !!row.license,
     };
   }
-  async function stage(owner, archive) {
+  async function stage(owner, archive, grant) {
     if (!owner) fail("Sign in to upload source.", 401);
-    if (typeof archive !== "string" || archive.length > 2000000)
-      fail("Choose a ZIP up to 1.5 MB.");
+    if (typeof archive === "string" && archive.length > 2000000)
+      fail("Use application/zip for archives over 1.5 MB.");
     if (
       busy ||
       limited("upload:" + owner, 12, 3600000) ||
@@ -157,32 +192,76 @@ export function snapshots({ db, sql, run, limited, origin }) {
       fail("Upload busy or limit reached. Try later.", 429);
     busy = true;
     try {
-      const z = await inspectZip(Buffer.from(archive, "base64"));
+      let raw;
+      if (typeof archive === "string") raw = Buffer.from(archive, "base64");
+      else if (Buffer.isBuffer(archive)) raw = archive;
+      else {
+        const size = Number(archive?.headers?.["content-length"]);
+        if (!Number.isInteger(size) || size <= 0 || size > max)
+          fail("Use a ZIP up to 25 MB with Content-Length.", 413);
+        raw = Buffer.alloc(size);
+        let offset = 0;
+        for await (const c of archive) {
+          raw.set(c, offset);
+          offset += c.length;
+        }
+        if (offset !== size) fail("Incomplete upload.");
+      }
+      if (
+        grant &&
+        createHash("sha256").update(raw).digest("hex") !== grant.digest
+      )
+        fail("The ZIP changed after approval.", 409);
+      const z = await inspectZip(raw);
       clean();
       const used = (where, ...args) =>
         sql(
-          "SELECT coalesce(sum(length(data)),0) n FROM snapshots " + where,
+          "SELECT coalesce(sum(coalesce(bytes,length(data))),0) n FROM snapshots LEFT JOIN sourceObjects USING(token) " +
+            where,
           ...args,
         )[0].n;
       if (
-        used("") + z.data.length > 48000000 ||
-        used("WHERE owner=?", owner) + z.data.length > 8000000
+        used("") + z.data.length > 5000000000 ||
+        used("WHERE owner=?", owner) + z.data.length > 250000000
       )
         fail("Source storage full. Remove old source or use GitHub.", 409);
       const token = randomUUID();
-      run(
-        "INSERT INTO snapshots VALUES(?,?,NULL,?,?,?,?,?,?)",
-        token,
-        owner,
-        z.revision,
-        Date.now(),
-        JSON.stringify(z.files),
-        z.license,
-        z.licenseText,
-        z.data,
-      );
+      pending = token;
+      run("INSERT INTO sourceTrash VALUES(?)", token);
+      await objects.put(token, z.data);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        run("DELETE FROM sourceTrash WHERE token=?", token);
+        run(
+          "INSERT INTO sourceObjects VALUES(?,?,?)",
+          token,
+          z.data.length,
+          JSON.stringify({
+            size: z.data.length,
+            expanded: z.expanded,
+            warnings: z.warnings,
+            readiness: grant?.readiness || null,
+          }),
+        );
+        run(
+          "INSERT INTO snapshots VALUES(?,?,NULL,?,?,?,?,?,?)",
+          token,
+          owner,
+          z.revision,
+          Date.now(),
+          JSON.stringify(z.files),
+          z.license,
+          z.licenseText,
+          Buffer.alloc(0),
+        );
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
       return review(owner, token);
     } finally {
+      pending = undefined;
       busy = false;
     }
   }
@@ -196,6 +275,8 @@ export function snapshots({ db, sql, run, limited, origin }) {
     if (p.visibility !== "public")
       fail("Choose Public to publish a new source snapshot.");
     const z = review(owner, s.upload);
+    if (z.warnings?.length && !s.reviewedFixtures)
+      fail("Review the flagged test files before sharing.");
     if (z.revision !== s.revision || (s.remixable && !z.openSource))
       fail("Check the revision and license.");
     const repository = origin + "/snapshots/" + id,
@@ -216,6 +297,7 @@ export function snapshots({ db, sql, run, limited, origin }) {
       openSource: z.openSource,
       remixable: s.remixable,
       fileCount: z.files.length,
+      readiness: z.readiness || null,
       checkedAt: Date.now(),
     };
   }
@@ -228,35 +310,44 @@ export function snapshots({ db, sql, run, limited, origin }) {
     const zip = !!m[2],
       revision = m[3] || m[4];
     const row = sql(
-      "SELECT s." +
+      "SELECT s.token,s." +
         (zip ? "data" : "notice") +
         " payload FROM snapshots s JOIN projects p ON p.id=s.id WHERE s.id=? AND s.revision=? AND json_extract(p.data,'$.visibility')='public' AND json_extract(p.data,'$.source.provider')='snapshot'",
       m[1],
       revision,
     )[0];
     if (!row?.payload) fail("Snapshot unavailable.", 404);
-    res.writeHead(200, {
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; sandbox",
-      "Content-Type": zip ? "application/zip" : "text/plain; charset=utf-8",
-      ...(zip
-        ? {
-            "Content-Disposition":
-              "attachment; filename=source-" + revision.slice(0, 10) + ".zip",
-          }
-        : {}),
-    });
-    res.end(row.payload);
+    const deliver = (payload) => {
+      res.writeHead(200, {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Content-Type": zip ? "application/zip" : "text/plain; charset=utf-8",
+        ...(zip
+          ? {
+              "Content-Disposition":
+                "attachment; filename=source-" + revision.slice(0, 10) + ".zip",
+            }
+          : {}),
+      });
+      if (payload.pipe) {
+        payload.on("error", () => res.destroy());
+        res.once("close", () => payload.destroy());
+        payload.pipe(res);
+      } else res.end(payload);
+    };
+    if (zip && !row.payload.length)
+      return Promise.resolve(objects.get(row.token)).then(deliver);
+    deliver(row.payload);
   }
   function preview(owner, token) {
-    const { revision } = review(owner, token);
+    review(owner, token);
     const bytes = sql(
       "SELECT data FROM snapshots WHERE token=? AND owner=?",
       token,
       owner,
     )[0].data;
-    return { revision, archive: Buffer.from(bytes).toString("base64") };
+    return bytes.length ? bytes : objects.get(token);
   }
   return { stage, review, attach, serve, preview };
 }

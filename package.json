@@ -5,6 +5,7 @@
   "main": "server.mjs",
   "scripts": {
     "test": "node --test",
+    "test:onboarding": "node prototype/onboard.mjs",
     "test:sources": "npm run test:collaboration && MSF_SOURCE_TEST=zip node prototype/contribute.mjs && MSF_SOURCE_TEST=agent node prototype/contribute.mjs",
     "test:collaboration": "node prototype/contribute.mjs",
     "test:browser": "node prototype/first-user.mjs",
@@ -15,6 +16,7 @@
   "author": "ozzynxe",
   "license": "MIT",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/client-sesv2": "^3.1197.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "fflate": "^0.8.4",
@@ -22,6 +24,7 @@
     "ipaddr.js": "^2.5.0",
     "lucide-static": "^1.96.0",
     "playwright-core": "^1.66.1",
+    "spdx-license-list": "^6.12.0",
     "yauzl": "^3.4.0"
   },
   "bin": {

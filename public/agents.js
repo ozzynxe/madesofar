@@ -23,6 +23,7 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
  <p>Ask your coding agent to prepare a showcase. You can review it before publishing, with no key required.</p>
  <div class="agentPrompt"><p>${e(prompt)}</p><button class="soft" id="copyPrompt">${i("copy")}Copy prompt</button></div>
  <div class="agentLinks"><a href="/agents.md">Agent instructions ↗</a><a href="/share">Open share form →</a></div>
+ <section class="panel"><h2>Share source once</h2><p>Ask your agent to read the <a href="/agents.md#share-source-without-github">source guide</a>, check your project in a clean folder and request a private upload${me ? " for @" + e(me.handle) : ""}. Open its approval link and compare the ZIP fingerprint. You can review it here before sharing.</p><a href="/share">Share a project →</a></section>
  <section class="panel"><h2>API keys</h2><p>Give an agent ongoing access to your projects. Keys expire after 90 days and can be revoked at any time.</p>
  ${me ? `<div id="keyList" aria-live="polite"></div><button class="primary" id="newKey">${i("plus")}Create API key</button>` : signIn()}</section></section>`;
   const copy = (b, value) => async () => {
@@ -127,4 +128,82 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
     };
   };
   refresh();
+}
+
+export async function uploadApproval({
+  id,
+  post,
+  main,
+  e,
+  session,
+  list,
+  editor,
+}) {
+  const page = (heading, content) => {
+    main.innerHTML = `<section class="agents"><a href="/">← Made So Far</a><h1>${heading}</h1><section class="panel">${content}</section></section>`;
+  };
+  if (!session.login) {
+    page(
+      "Review an agent upload",
+      '<p>Sign in with the Made So Far account that requested this upload.</p><a class="primary" href="/signin">Sign in to continue</a>',
+    );
+    main.querySelector("a.primary").onclick = () =>
+      sessionStorage.setItem("agentReturn", "/agents#upload=" + id);
+    return;
+  }
+  async function refresh(decision) {
+    try {
+      const info = await post(
+        decision === undefined ? "viewUpload" : "decideUpload",
+        { id, allow: decision },
+      );
+      if (location.hash !== "#upload=" + id) return;
+      const title = e(info.title),
+        summary = `<h2>${title}</h2><p>${(info.size / 1e6).toFixed(2)} MB · ZIP fingerprint <code>${e(info.digest.slice(0, 12))}</code></p>`;
+      if (info.state === "waiting") {
+        page(
+          "Allow one private upload?",
+          summary +
+            `<p>Match this fingerprint with the one your agent showed you. Approve only a request you started.</p><p>Your agent can send this ZIP once. It cannot read your projects, publish or edit anything. You can review the files before sharing.</p><p>Expires ${new Date(info.expires).toLocaleTimeString()}</p><div class="repoActions"><button class="primary approveUpload">Allow private upload</button><button class="soft denyUpload">Decline</button></div>`,
+        );
+        main.querySelector(".approveUpload").onclick = () => refresh(true);
+        main.querySelector(".denyUpload").onclick = () => refresh(false);
+        return;
+      }
+      if (["approved", "receiving"].includes(info.state)) {
+        page(
+          "Waiting for your agent",
+          summary +
+            "<p role='status'>Keep your agent running. We’ll open the review step when the ZIP arrives.</p>",
+        );
+        setTimeout(() => refresh(), 3500);
+        return;
+      }
+      if (info.state !== "ready") {
+        page(
+          "Upload closed",
+          "<p>Nothing was shared. Ask your agent to start again if needed.</p>",
+        );
+        return;
+      }
+      const mine = list.filter((p) => p.mine && !p.sample);
+      page(
+        "Your ZIP is private",
+        summary +
+          `<p>Choose where to review it. This upload expires in one hour. You decide whether to publish.</p><label>Project<select id="chooseUpload"><option value="">Share a new project</option>${mine.map((p) => `<option value="${e(p.id)}" ${p.title.toLowerCase() === info.title.toLowerCase() ? "selected" : ""}>${e(p.title)}</option>`).join("")}</select></label><button class="primary openUpload">Review source</button>`,
+      );
+      main.querySelector(".openUpload").onclick = () => {
+        const project = mine.find(
+          (p) => p.id === main.querySelector("#chooseUpload").value,
+        );
+        editor({
+          ...(project || { title: info.title, visibility: "unlisted" }),
+          sourceUpload: info.upload,
+        });
+      };
+    } catch (err) {
+      page("Upload unavailable", "<p>" + e(err.message) + "</p>");
+    }
+  }
+  await refresh();
 }

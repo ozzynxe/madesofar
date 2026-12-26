@@ -31,7 +31,7 @@ test("reject malformed ZIPs, links, private settings and oversized entries", asy
     zip({}),
     zip({ "key.txt": strToU8("-----BEGIN " + "PRIVATE KEY-----") }),
     zip({ "app.js": [strToU8("link"), { os: 3, attrs: 0xa1ff0000 }] }),
-    zip({ "large.txt": new Uint8Array(2000001) }),
+    zip({ "large.txt": new Uint8Array(15000001) }),
     ...[
       ".env",
       "app/.git/config",
@@ -95,4 +95,111 @@ test("private staging is account bound and expires, publication pins versions, r
   const expired = await stage("third");
   run("update snapshots set created=1");
   assert.throws(() => store.review("owner", expired.upload));
+});
+import { uploadGrants } from "./upload-grants.mjs";
+import { identify, credentials } from "./public/source-check.mjs";
+import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
+test("recognize supported license terms, not labels or edited grants", () => {
+  const require = createRequire(import.meta.url);
+  for (const id of [
+    "MIT",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Apache-2.0",
+  ]) {
+    const text = require(
+      "spdx-license-list/licenses/" + id + ".json",
+    ).licenseText;
+    assert.equal(identify(text), id);
+    assert.equal(identify(text + " additional conditions"), null);
+  }
+});
+test("distinguish credential lookups and test markers from credentials", () => {
+  const warnings = new Set();
+  credentials("server.py", "api_key = stripe_secret_key()", warnings);
+  assert.equal(warnings.size, 0);
+  const fixture = "secret = '" + "test-" + "secret".repeat(4) + "'";
+  credentials("tests/unit/test_demo.py", fixture, warnings);
+  assert.equal(warnings.size, 1);
+  assert.throws(() => credentials("server.py", fixture, warnings));
+  assert.throws(() =>
+    credentials(
+      "tests/unit/test_demo.py",
+      "sk_live_" + "a".repeat(30),
+      warnings,
+    ),
+  );
+});
+test("JSON index survives repacking, opaque gzip rejected", async () => {
+  const gz = gzipSync('{"test":1}');
+  const x = await inspectZip(zip({ "index.json.gz": gz }));
+  assert.equal(
+    gunzipSync(unzipSync(x.data)["index.json.gz"]).toString(),
+    '{"test":1}',
+  );
+  await assert.rejects(inspectZip(zip({ "nested.gz": gz })));
+});
+test("one-time upload is account and file bound, denied until approved and single use", async () => {
+  const db = new DatabaseSync(":memory:");
+  const sql = (q, ...a) => db.prepare(q).all(...a),
+    run = (q, ...a) => db.prepare(q).run(...a);
+  db.exec(
+    "create table creators(owner,handle); insert into creators values('owner','maker')",
+  );
+  const config = {
+    db,
+    sql,
+    run,
+    limited: () => false,
+    origin: "http://localhost",
+  };
+  const grants = uploadGrants({ ...config, uploads: snapshots(config) });
+  const data = archive(),
+    digest = createHash("sha256").update(data).digest("hex");
+  const request = () =>
+    grants.handle(
+      {
+        action: "requestUpload",
+        digest,
+        size: data.length,
+        handle: "maker",
+        title: "Example",
+      },
+      null,
+      "client",
+      config.origin,
+    );
+  const send = ({ key, id }, body = data) =>
+    grants.receive(
+      Object.assign([body], {
+        headers: {
+          "content-length": body.length,
+          authorization: "Bearer " + key,
+        },
+      }),
+      id,
+    );
+  const first = request();
+  const approve = (who, id, allow = true) =>
+    grants.handle(
+      { action: "decideUpload", id, allow },
+      who,
+      "client",
+      config.origin,
+    );
+  await assert.rejects(send(first));
+  assert.throws(() => approve("other", first.id));
+  approve("owner", first.id, false);
+  await assert.rejects(send(first));
+  const changed = request();
+  approve("owner", changed.id);
+  await assert.rejects(send(changed, Buffer.alloc(data.length)), /changed/);
+  const second = request();
+  approve("owner", second.id);
+  await assert.rejects(send({ ...second, key: "bad" }));
+  assert.equal((await send(second)).license, "MIT");
+  await assert.rejects(send(second));
 });

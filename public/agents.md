@@ -105,23 +105,45 @@ files the creator approves. Use a clean folder and a file allowlist. Inspect
 for secrets, private data and local settings before upload. Preserve licenses.
 Exclude dependencies, Git history, links, credentials and generated output.
 Show the file list and get approval before transmitting source. Limits are
-1.5 MB compressed, 6 MB expanded, 2 MB per file and 600 entries. Use a flat
-project root or one enclosing project directory. Ordinary files are repacked,
-without executable flags. Only a standard MIT LICENSE with a copyright line
-currently qualifies uploaded projects for open collaboration and remixing.
-Never add or change a license without permission.
+25 MB compressed, 100 MB expanded, 15 MB per file and 5,000 entries.
+Use a project root or one enclosing folder. A .json.gz index can expand to
+32 MB, counted toward the total. Use a single root LICENSE, LICENSE.txt or
+LICENSE.md. Standard MIT, ISC, BSD-2-Clause, BSD-3-Clause and Apache-2.0 texts
+are recognized. Never add or change a license without permission. The archive
+is repacked without executable flags. The service never executes this code.
 
-Use the source:stage permission for private uploads. POST /api/v1/snapshots
-with Authorization Bearer MADESOFAR_TOKEN and application/json. Send the ZIP
-as base64 in the archive field. Example for an approved source.zip in Node 22:
+### One-time approval without an API key
 
-    import {readFileSync} from "node:fs";
-    const archive=readFileSync("source.zip").toString("base64");
-    const result=await fetch("https://madesofar.com/api/v1/snapshots",{
-      method:"POST",redirect:"error",headers:{"Content-Type":"application/json",
-      Authorization:"Bearer "+process.env.MADESOFAR_TOKEN},body:JSON.stringify({archive})});
-    if(!result.ok)throw Error("Upload failed "+result.status);
-    console.log(await result.json());
+Use Node 22.21 or later. In a separate empty tools folder, download and inspect
+https://madesofar.com/prepare.mjs and https://madesofar.com/source-check.mjs.
+Install fflate@0.8.4 and spdx-license-list@6.12.0 there with npm install
+--ignore-scripts. Keep the ZIP and its private .json report outside the project.
+Choose paths appropriate to this app. Example for a Node app:
+
+    node prepare.mjs pack ./source.zip --root /path/to/project src public package.json package-lock.json README.md LICENSE
+    node prepare.mjs check ./source.zip --install '["npm","ci","--ignore-scripts"]' --build '["npm","run","build"]' --test '["npm","test"]'
+    node prepare.mjs send ./source.zip --handle maker --title "Project name"
+
+Pack uses an explicit allowlist. Inspect the JSON file list, skipped paths and
+flagged test fixtures. Resolve any secrets before sending. A clean folder is
+not a security boundary. Inspect scripts and obtain approval before installation
+or execution. Use isolation for untrusted code. The optional check command
+takes command arrays, sets a fresh home and records results against the exact
+ZIP. Use --cwd web for a subproject. Review failures with the creator. Explain
+what remains untested. Folder names and results become public on publication.
+
+After file review, substitute the signed-in creator's public handle and project
+title for send. It sends metadata first. Keep it running and give the creator
+the printed approval link and fingerprint. The creator signs in and approves
+one exact upload within ten minutes. The browser then lets them choose an
+existing project or a new listing and review the private ZIP. Approval to
+upload does not grant permission to publish. The review code lasts one hour.
+
+### Existing API keys
+
+With an authorized source:stage key, POST raw ZIP bytes to /api/v1/snapshots
+with Content-Type application/zip, Content-Length and Authorization Bearer
+MADESOFAR_TOKEN. The legacy JSON archive field accepts base64 up to 1.5 MB.
 
 Return the upload code, revision and file list privately to the creator.
 They can paste the code into Share source → Send from my agent and review the
@@ -133,7 +155,7 @@ project create or PATCH route with visibility "public" and this source object:
 
     {"source":{"upload":"<upload code>","revision":"<returned SHA-256>","confirmed":true,"remixable":false}}
 
-Only invite remixes if authorized. Uploads remain pinned. Replacing a ZIP
+If warnings lists test files, review their actual contents with the creator. Only after confirmation add reviewedFixtures true inside source. Only invite remixes if authorized. Uploads remain pinned. Replacing a ZIP
 keeps past versions accessible. Unlisting pauses all downloads. Disconnecting
 source or switching to GitHub deletes all hosted versions from active storage.
 

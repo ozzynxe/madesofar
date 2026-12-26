@@ -109,7 +109,11 @@ export function agents({
     if (!secret) return send({ error: "Bearer key required." }, 401);
     let body = {};
     const method = req.method;
-    if (method === "POST" || method === "PATCH") {
+    const binary =
+      path === "/api/v1/snapshots" &&
+      method === "POST" &&
+      req.headers["content-type"] === "application/zip";
+    if (!binary && (method === "POST" || method === "PATCH")) {
       if (req.headers["content-type"]?.split(";")[0] !== "application/json")
         return send({ error: "Use application/json." }, 415);
       let size = 0;
@@ -146,7 +150,7 @@ export function agents({
         !permissions.includes("projects:write")
       )
         return send({ error: "Requires source:stage" }, 403);
-      return send(await uploads.stage(owner, body.archive), 201);
+      return send(await uploads.stage(owner, binary ? req : body.archive), 201);
     }
     if (path === "/api/v1/repositories/inspect" && method === "POST") {
       if (!permissions.includes("projects:write"))

@@ -18,7 +18,7 @@ import {
   typeSelect,
 } from "./source.js";
 import { boardUI } from "./collaboration.js";
-import { agentPage } from "./agents.js";
+import { agentPage, uploadApproval } from "./agents.js";
 import { testing } from "./testing.js";
 import { landscape, waves } from "./art.js";
 const $ = (s) => document.querySelector(s),
@@ -353,6 +353,17 @@ function render() {
     return;
   }
   if (location.pathname === "/agents") {
+    const upload = location.hash.match(/^#upload=([a-f0-9-]{36})$/);
+    if (upload)
+      return uploadApproval({
+        id: upload[1],
+        post,
+        main,
+        e,
+        session,
+        list,
+        editor,
+      });
     agentPage({ main, me: community.me, signIn, post, e, i, dialog });
     const login = main.querySelector('a[href="/signin"]');
     if (login)
@@ -825,7 +836,7 @@ function editor(p = {}) {
    .join("")}</select></label></div>
  <label>Creation type${typeSelect(p.kind)}</label>
  ${extras(p, list, e)}
- <details class="sectionForm sourceForm" ${p.source || p.repository ? "open" : ""}><summary>Share source · ZIP, agent or GitHub</summary><div class="sourceEditor"></div></details>
+ <details class="sectionForm sourceForm" ${p.sourceUpload || p.source || p.repository ? "open" : ""}><summary>Share source · ZIP, agent or GitHub</summary><div class="sourceEditor"></div></details>
  <label>Cover image (optional)<input type="file" accept="image/*"></label>
  <details class="localDemo"><summary>${p.demo ? "Replace or remove HTML demo" : "Add a standalone demo"}</summary>
  <aside>One HTML file with inline CSS and scripts, up to 400 KB. Use sample data only. Anyone with the link can read the file. External resources and API requests are blocked by the demo policy.</aside>
@@ -865,6 +876,7 @@ function editor(p = {}) {
     options.innerHTML =
       "<summary>More options · source, demo & setup</summary>";
     options.open = !!(
+      p.sourceUpload ||
       p.repository ||
       (p.kind && p.kind !== "Application") ||
       p.question
@@ -917,7 +929,14 @@ function editor(p = {}) {
     }
   }
 
-  f.getSource = sourceEditor({ f, p, e, post, signed: !!session.login });
+  f.getSource = sourceEditor({
+    f,
+    p,
+    e,
+    post,
+    handle: community.me?.handle,
+    signed: !!session.login,
+  });
   const login = $("#draftLogin");
   if (login)
     login.onclick = () => {
@@ -1396,7 +1415,11 @@ if (location.pathname === "/" && join && /^[a-f0-9-]{36}$/.test(join)) {
 const returnPath = sessionStorage.getItem("agentReturn");
 if (location.pathname === "/" && returnPath) {
   sessionStorage.removeItem("agentReturn");
-  if (returnPath === "/agents" || returnPath.startsWith("/share#share?"))
+  if (
+    returnPath === "/agents" ||
+    /^\/agents#upload=[a-f0-9-]{36}$/.test(returnPath) ||
+    returnPath.startsWith("/share#share?")
+  )
     location.replace(returnPath);
 }
 const restored =

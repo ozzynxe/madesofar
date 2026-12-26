@@ -10,6 +10,8 @@ import {
 import { commercial } from "./commercial.mjs";
 import { homePreview, isHome } from "./public/preview.mjs";
 import { creations, ready } from "./creations.mjs";
+import { uploadGrants } from "./upload-grants.mjs";
+import { objectStore } from "./objects.mjs";
 import { snapshots } from "./snapshots.mjs";
 import { sources } from "./source.mjs";
 import { collaboration } from "./collaboration.mjs";
@@ -146,12 +148,14 @@ if (origin)
     60000,
   ).unref();
 const uploads = snapshots({
+  objects: objectStore((process.env.DB || "vibe.sqlite") + ".objects"),
   db,
   sql,
   run,
   limited,
   origin: origin || "http://127.0.0.1:" + (process.env.PORT || 3000),
 });
+const grants = uploadGrants({ limited, sql, uploads });
 const source = sources({ sql, limited, creation });
 const agent = agents({
   uploads,
@@ -247,7 +251,7 @@ export const server = createServer(async (req, res) => {
     )
       return send({}, 403);
     if (path.startsWith("/snapshots/") && req.method === "GET")
-      return uploads.serve(path, res, client);
+      return await uploads.serve(path, res, client);
     if (path === "/api/v1/opportunities" && req.method === "GET") {
       if (limited("discover:" + client, 60))
         return send({ error: "Please retry in a minute." }, 429);
@@ -279,6 +283,13 @@ export const server = createServer(async (req, res) => {
       source.publicApi(path, url, base, send, client)
     )
       return;
+    const oneTime = path.match(/^\/api\/v1\/uploads\/([a-f0-9-]{36})$/);
+    if (
+      oneTime &&
+      req.method === "POST" &&
+      req.headers["content-type"] === "application/zip"
+    )
+      return send(await grants.receive(req, oneTime[1]), 201);
     if (path.startsWith("/api/v1/"))
       return await agent.api({ req, path, url, send, base, client });
     if (path.startsWith("/demo/")) {
@@ -300,6 +311,7 @@ export const server = createServer(async (req, res) => {
       return res.end(demo.html);
     }
     if (
+      path != "/api/upload" &&
       path != "/api" &&
       path != "/api/admin" &&
       path != "/session" &&
@@ -399,6 +411,16 @@ export const server = createServer(async (req, res) => {
       Date.now(),
     )[0];
     const owner = session?.owner || token;
+    if (path === "/api/upload") {
+      if (
+        !session ||
+        req.method !== "POST" ||
+        req.headers.origin !== base ||
+        req.headers["content-type"] !== "application/zip"
+      )
+        return send({ error: "Sign in to upload a ZIP." }, 403);
+      return send(await uploads.stage(owner, req), 201);
+    }
     const redirect = (location) => {
       res.writeHead(302, {
         Location: location,
@@ -656,6 +678,12 @@ export const server = createServer(async (req, res) => {
       if (s.length > n || (required && !s)) throw Error();
       return s;
     };
+    if (
+      ["requestUpload", "pollUpload", "decideUpload", "viewUpload"].includes(
+        action,
+      )
+    )
+      return send(grants.handle(body, session?.owner, client, base));
     if (action === "activity") {
       if (
         req.headers.origin !== base ||
@@ -881,8 +909,21 @@ export const server = createServer(async (req, res) => {
         }),
       );
     }
-    if (action === "previewSource" && session)
-      return send(uploads.preview(owner, body.upload));
+    if (action === "previewSource" && session) {
+      const bytes = await uploads.preview(owner, body.upload);
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=review.zip",
+      });
+      if (bytes.pipe) {
+        bytes.on("error", () => res.destroy());
+        res.once("close", () => bytes.destroy());
+        bytes.pipe(res);
+        return;
+      }
+      return res.end(bytes);
+    }
     if (action === "stageSource" || action === "reviewSource") {
       if (!session) return send({ error: "Sign in to share source." }, 401);
       return send(

@@ -10,7 +10,26 @@ export const kinds = [
 ];
 export const typeSelect = (kind, filter = false) =>
   `<select name="kind" aria-label="Creation type">${filter ? '<option value="">All types</option>' : ""}${kinds.map((k) => `<option ${k === kind ? "selected" : ""}>${k}</option>`).join("")}</select>`;
-export function sourceEditor({ f, p, e, post, signed }) {
+function checks(source, e) {
+  if (!source.readiness?.length) return "";
+  return (
+    "<p>Checks reported by the creator’s agent</p>" +
+    source.readiness
+      .map(
+        (r) =>
+          "<p><b>" +
+          e(r.scope) +
+          "</b>" +
+          (r.passed.length ? " · Passed " + r.passed.map(e).join(", ") : "") +
+          (r.failed.length
+            ? " · <strong>Failed " + r.failed.map(e).join(", ") + "</strong>"
+            : "") +
+          "</p>",
+      )
+      .join("")
+  );
+}
+export function sourceEditor({ f, p, e, post, handle, signed }) {
   const host = f.querySelector(".sourceEditor");
   let checked = p.source,
     busy = false,
@@ -23,10 +42,11 @@ export function sourceEditor({ f, p, e, post, signed }) {
       ? ""
       : `<p>Share a copy here or connect GitHub. Your app stays hosted where it is.</p>
  <label>Upload a source ZIP<input class="sourceZip" type="file" accept=".zip,application/zip" ${locked ? "disabled" : ""}></label>
- <small>1.5 MB ZIP · 6 MB expanded · 600 entries. Remove secrets, personal data and dependencies first. Include a standard MIT LICENSE for immediate starts and remixes.</small>
+ <small>25 MB ZIP · 100 MB expanded · 15 MB per file · 5,000 entries. Remove credentials, customer data and installed dependencies.</small>
+ <details><summary>Which licenses work?</summary><p>Keep your existing license and notices. Standard MIT, ISC, BSD 2-Clause and BSD 3-Clause licenses generally allow reuse with attribution. Apache 2.0 also covers patent terms and change notices. Check the full terms. Without a recognized license, people can download files but cannot start code contributions or remixes here.</p></details>
  <details class="agentUpload"><summary>Send from my agent</summary>
- <p>Create an <a href="/agents" target="_blank" rel="noopener">upload-only key</a>, store it as MADESOFAR_TOKEN in your agent’s secret manager and give your agent these instructions.</p>
- <textarea readonly rows="4" aria-label="Source upload instructions">Read ${location.origin}/agents.md. Prepare a clean ZIP of this project's source, preserve licenses, exclude secrets and private data, and show me the file list. After approval, stage it at ${location.origin}/api/v1/snapshots using MADESOFAR_TOKEN. Return the upload code. Do not publish.</textarea>
+ <p>Copy this request to your coding agent. Review its file list, then open its one-time approval link. No permanent key is required.</p>
+ <textarea readonly rows="5" aria-label="Source upload instructions">Read ${location.origin}/agents.md. Prepare ${e(p.title || "this project")} for ${handle ? "@" + e(handle) : "my Made So Far account"} with the source helper. Exclude secrets and private files. Show me the file list and warnings. Check installation, build and tests in a clean copy after approval. Request a one-time private upload and give me its approval link and fingerprint. Preserve all licenses. Do not publish.</textarea>
  <button type="button" class="soft copyUpload">Copy instructions</button>
  <label>Agent upload code<input class="uploadCode" autocomplete="off" maxlength="36" ${locked ? "disabled" : ""}></label>
  <button type="button" class="soft loadUpload" ${locked ? "disabled" : ""}>Review upload</button></details>`
@@ -43,26 +63,29 @@ export function sourceEditor({ f, p, e, post, signed }) {
     if (hosted()) {
       check.disabled = true;
       status.innerHTML = `<b>Source ZIP · ${e(checked.revision.slice(0, 8))} · ${checked.files?.length || checked.fileCount} files</b>
+ ${checked.upload ? `<p>${(checked.size / 1e6).toFixed(2)} MB · Made So Far does not run uploaded code.</p>${checks(checked, e) || "No agent checks reported."}` : ""}
+ ${checked.warnings?.length ? `<aside>Check these possible test credentials before publishing.<ul>${checked.warnings.map((x) => "<li>" + e(x) + "</li>").join("")}</ul><label class="permission"><input type="checkbox" required name="reviewedFixtures">I’ve verified these are safe test values.</label></aside>` : ""}
  ${checked.files ? `<details><summary>Review files before sharing</summary><ul>${checked.files.map((n) => "<li>" + e(n) + "</li>").join("")}</ul></details><p><button type="button" class="soft previewSource">Download private ZIP for review</button></p><p>Private for one hour. Saving makes this ZIP public. Earlier uploads remain downloadable until you unlist the project or remove its source. Checks can miss secrets.</p>` : "<p>Removing source deletes all hosted versions when you save.</p>"}
  <label class="permission"><input type="checkbox" required name="confirmed" ${checked === p.source ? "checked" : ""}>I have permission to publish every file and checked for private data.</label>
- ${checked.openSource ? `<label class="permission"><input name="remixable" type="checkbox" ${checked.remixable ? "checked" : ""}>Invite remixes under the MIT license</label>` : "<p>Source download only. No standard MIT license recognized.</p>"}`;
+ ${checked.openSource ? `<label class="permission"><input name="remixable" type="checkbox" ${checked.remixable ? "checked" : ""}>Invite remixes under the ${e(checked.license)} license</label>` : "<p>Source download only. No supported license recognized.</p>"}`;
       const preview = status.querySelector(".previewSource");
       if (preview)
         preview.onclick = async () => {
           preview.disabled = true;
           try {
-            const data = await post("previewSource", {
-              upload: checked.upload,
+            const r = await fetch("/api", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "previewSource",
+                upload: checked.upload,
+              }),
             });
-            const url = URL.createObjectURL(
-              new Blob(
-                [Uint8Array.from(atob(data.archive), (c) => c.charCodeAt(0))],
-                { type: "application/zip" },
-              ),
-            );
-            const a = document.createElement("a");
+            if (!r.ok) throw Error("Private upload expired. Upload again.");
+            const url = URL.createObjectURL(await r.blob()),
+              a = document.createElement("a");
             a.href = url;
-            a.download = "source-" + data.revision.slice(0, 8) + ".zip";
+            a.download = "source-" + checked.revision.slice(0, 8) + ".zip";
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
           } catch (err) {
@@ -95,20 +118,20 @@ export function sourceEditor({ f, p, e, post, signed }) {
     zip.disabled = load.disabled = clear.disabled = check.disabled = true;
     status.textContent = "Checking source files…";
     try {
-      if (file && file.size > 1500000)
-        throw Error("Choose a ZIP up to 1.5 MB.");
-      checked = file
-        ? await post("stageSource", {
-            archive: await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result.split(",")[1]);
-              reader.onerror = () => reject(Error("Could not read file."));
-              reader.readAsDataURL(file);
-            }),
-          })
-        : await post("reviewSource", {
-            upload: host.querySelector(".uploadCode").value.trim(),
-          });
+      if (file) {
+        if (file.size > 25000000) throw Error("Choose a ZIP up to 25 MB.");
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/zip" },
+          body: file,
+        });
+        const result = await res.json();
+        if (!res.ok) throw Error(result.error || "Upload failed.");
+        checked = result;
+      } else
+        checked = await post("reviewSource", {
+          upload: host.querySelector(".uploadCode").value.trim(),
+        });
       input.value = "";
       draw();
     } catch (err) {
@@ -168,6 +191,10 @@ export function sourceEditor({ f, p, e, post, signed }) {
       check.disabled = false;
     }
   };
+  if (p.sourceUpload) {
+    host.querySelector(".uploadCode").value = p.sourceUpload;
+    upload();
+  }
   return () => {
     if (busy || failed)
       throw Error("Finish checking your ZIP or remove it first.");
@@ -177,6 +204,7 @@ export function sourceEditor({ f, p, e, post, signed }) {
       if (checked.upload && f.elements.visibility.value !== "public")
         throw Error("Choose Public to publish a ZIP.");
       return {
+        reviewedFixtures: !!f.elements.reviewedFixtures?.checked,
         provider: "snapshot",
         upload: checked.upload,
         revision: checked.revision,
@@ -212,7 +240,7 @@ export function sourcePanel({ p, e, i, left, dialog }) {
  ${sourceBadges(p, e)}
  ${
    s?.provider === "snapshot"
-     ? `<b>Made So Far ZIP · ${s.fileCount} files · ${s.revision.slice(0, 8)}</b><p>${publicPage ? "Review the license and code before running or reusing files." : "Downloads paused while this project is unlisted."}</p>`
+     ? `<b>Made So Far ZIP · ${s.fileCount} files · ${s.revision.slice(0, 8)}</b>${checks(s, e)}<p>${publicPage ? "Review the license and code before running or reusing files." : "Downloads paused while this project is unlisted."}</p>`
      : s
        ? `<a class="repoName" target="_blank" rel="noreferrer" href="${e(s.repository)}/tree/${s.revision}">${i("git-branch")}${e(s.repository.slice(19))} · ${s.revision.slice(0, 8)} ↗</a>
  <p>${s.openSource ? "GitHub detected " + e(s.license) + " at this commit. Check the terms before reuse." : "No supported open-source license detected. Check permissions before reusing this code."}</p>`

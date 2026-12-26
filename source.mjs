@@ -155,6 +155,7 @@ export function sources({ sql, limited, creation }) {
     if (typeof input.upload === "string") {
       project.source = {
         upload: input.upload,
+        reviewedFixtures: input.reviewedFixtures === true,
         revision: input.revision,
         remixable: input.remixable,
       };
