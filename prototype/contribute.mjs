@@ -270,6 +270,7 @@ try {
     criteria: "Keep the button accessible on phones",
   };
   await owner.goto(projectURL + "#collaboration");
+  await owner.click(".boardSettings > summary");
   await op(owner, "settings");
   await owner.locator('[data-op="create"]').waitFor();
   assert.equal((await api(visitor, { op: "propose", ...spec })).status(), 401);
@@ -416,6 +417,7 @@ try {
       );
     }
     await op(owner, "refresh");
+    await owner.click(".submissionDetails > summary");
     await owner.getByText("In review", { exact: true }).waitFor();
     if (snapshot && !index)
       await owner.screenshot({ path: join(snapshot, "review.png") });

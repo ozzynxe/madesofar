@@ -101,6 +101,7 @@ try {
     other = await tab(1240);
   await creator.context().addCookies([{ url: base, name: "vr", value: token }]);
   await creator.goto(url + "#collaboration");
+  await creator.click(".boardSettings > summary");
   await creator.click("[data-op=starters]");
   const idea =
     "When I compare drafts, show both parties’ names above their terms.";
@@ -353,6 +354,7 @@ try {
   const submitted = (await board(creator)).tasks[0];
   assert.equal(submitted.status, "review");
   await creator.reload();
+  await creator.click(".submissionDetails > summary");
   await creator.click("[data-op=agentReview]");
   const [download] = await Promise.all([
     creator.waitForEvent("download"),

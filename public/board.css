@@ -1802,3 +1802,98 @@ dialog:has(.projectShare) {
 .reviewDesk textarea {
   min-height: 96px;
 }
+
+.workBoard .attention {
+  margin: 20px 0;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff9dc;
+  color: #201e1a;
+}
+.attention .reviewItem {
+  border-top: 1px solid #ded7b8;
+  margin-top: 14px;
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+}
+.attention .reviewItem h3 {
+  margin: 8px 0;
+}
+.workBoard .reviewItem a.primary {
+  display: inline-flex;
+  color: white;
+  background: #2546dc;
+  padding: 12px 18px;
+  border-radius: 8px;
+}
+.workBoard :is(.taskDetails, .boardSettings, .submissionDetails),
+.pairCard details {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.workBoard summary,
+.pairCard summary,
+.agents summary {
+  cursor: pointer;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.workBoard .creatorActions {
+  margin: 16px 0 24px;
+}
+.workBoard .creatorActions .shareBuild {
+  margin: 0;
+}
+.pairCard {
+  margin: 18px 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.pairCard fieldset {
+  min-width: 0;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+}
+.pairCard label:has(input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.pairCard input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.pairCard aside {
+  display: block;
+  margin-top: 12px;
+}
+.pairCard [role="alert"] {
+  color: #992e23;
+}
+.creatorQueue {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin: 8px 0 18px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.creatorQueue a:not(.primary) {
+  color: var(--purple);
+}
+.attention .reviewItem > p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

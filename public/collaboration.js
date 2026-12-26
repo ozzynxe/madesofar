@@ -1,3 +1,4 @@
+import { connectionCard, bindConnect } from "./pair.js";
 import { starters } from "./build.mjs";
 const labels = {
   proposed: "Idea for review",
@@ -18,6 +19,8 @@ export function boardUI({
   dialog,
   modal,
   signed,
+  handle,
+  connected,
   changed,
 }) {
   const button = (op, text, key = "", style = "soft") =>
@@ -165,6 +168,67 @@ export function boardUI({
  ${own?.state === "pending" || (own?.state === "approved" && t.status === "working") ? button("withdraw", "Withdraw") : ""}
  ${p.mine && ["working", "changes", "open"].includes(t.status) ? button("close", "Close opportunity") : ""}</div></section>`;
   }
+  function creatorBoard() {
+    const settingsOpen = box.querySelector(".boardSettings")?.open;
+    const waiting = board.tasks.filter(
+      (t) => t.status === "review" && t.versions?.length,
+    );
+    const applicants = board.tasks.filter((t) =>
+      t.applications.some((a) => a.state === "pending"),
+    );
+    const rest = board.tasks.filter(
+      (t) => !waiting.includes(t) && !applicants.includes(t),
+    );
+    const finished = (t) =>
+      ["declined", "closed", "accepted"].includes(t.status);
+    const current = rest.filter((t) => !finished(t)),
+      history = rest.filter(finished);
+    const entry = (t) =>
+      `<details class="taskDetails"><summary>${e(t.title)} · ${labels[t.status]}</summary>${opportunity(t)}</details>`;
+    const count = waiting.length + applicants.length;
+    const queue = box.isConnected && document.querySelector(".creatorQueue");
+    if (queue) {
+      queue.querySelector(".primary")?.remove();
+      if (count) {
+        if (count === 1 && waiting.length)
+          queue.insertAdjacentHTML(
+            "afterbegin",
+            `<a class="primary" href="/p/${p.id}/reviews/${waiting[0].versions.at(-1).version}">Review contribution →</a>`,
+          );
+        else {
+          const jump = document.createElement("button");
+          jump.className = "primary";
+          jump.textContent = "Needs your attention · " + count + " →";
+          jump.onclick = () =>
+            document.querySelector(".links .improve")?.click();
+          queue.prepend(jump);
+        }
+      }
+    }
+    return `<div class="workRow"><h2>${i("users")} Collaboration</h2>${button("refresh", "Refresh")}</div>
+    <div class="attention"><strong>${count ? "Needs your attention · " + count : "You’re caught up"}</strong>
+    ${waiting
+      .map((t) => {
+        const v = t.versions.at(-1);
+        return `<section class="reviewItem"><small>${t.versions.length > 1 ? "Revised contribution" : "New contribution"}</small><h3>${e(t.title)}</h3><p>${e(v.summary)}</p>
+      <a class="primary" href="/p/${p.id}/reviews/${v.version}">Review contribution →</a>
+      <details class="submissionDetails"><summary>Submission details and history</summary>${opportunity(t)}</details></section>`;
+      })
+      .join("")}
+    ${applicants.map((t) => `<section class="reviewItem"><small>${t.proposed ? "Proposed idea" : "Application"}</small>${opportunity(t)}</section>`).join("")}
+    ${count ? "" : "<p>No submissions or applications need a decision.</p>"}</div>
+    <div class="workRow creatorActions">${handle ? button("connect", connected ? "Ask my agent" : "Connect my agent") : ""}${board.enabled ? button("create", "Post opportunity") + '<button class="soft shareBuild" data-a="shareBuild">Share collaboration</button>' : ""}</div>
+    ${current.length ? `<h3>Open and in progress · ${current.length}</h3>${current.map(entry).join("")}` : ""}
+    ${history.length ? `<details class="taskDetails"><summary>Past work · ${history.length}</summary>${history.map(entry).join("")}</details>` : ""}
+    <details class="boardSettings" ${settingsOpen ? "open" : ""}><summary>Settings · ${board.enabled ? (board.instant ? "Immediate starts" : "Approval required") : "Paused"}</summary>
+    <p>${board.enabled ? "Pausing stops new applications. Existing work can continue." : "Open collaboration to invite new contributions."}</p>
+    <div class="workRow">${button("settings", board.enabled ? "Pause collaboration" : "Open to collaboration")}
+    ${board.enabled ? button("starters", "Choose starter ideas") : ""}
+    ${board.enabled && board.base ? button("instant", board.instant ? "Require approval" : "Allow immediate starts") + button("starter", "Get the build package") : ""}</div>
+    ${board.enabled && !board.base ? "<aside>Connect openly licensed source to allow immediate starts.</aside>" : ""}
+    <div class="workRow"><a href="/reviews">Review alerts</a><a href="/agents">Manage agent access</a></div>
+    </details><div role="status"></div>`;
+  }
   async function refresh() {
     const res = await fetch("/api?board=" + p.id);
     if (!res.ok) throw Error("Unable to load this board.");
@@ -179,19 +243,15 @@ export function boardUI({
         .filter((t) => t.status === "open" && !t.proposed)
         .map((t) => t.title),
     };
-    const pending = p.mine
-      ? board.tasks.filter((t) => t.status === "review" && t.versions?.length)
-      : [];
+    if (p.mine) {
+      box.innerHTML = creatorBoard();
+      return;
+    }
     box.innerHTML = `<div class="workRow"><h2>${i("users")} Collaboration</h2>${button("refresh", "Refresh")}</div>
- ${pending.length ? `<section class="workNote"><strong>Waiting for your review · ${pending.length}</strong>${pending.map((t) => `<div class="workRow"><span>${e(t.title)}</span><a class="primary" href="/p/${p.id}/reviews/${t.versions.at(-1).version}">Review contribution →</a></div>`).join("")}</section>` : ""}
  ${
-   p.mine
-     ? `<p>${board.enabled ? (board.instant ? "Anyone signed in can start available tasks or their own idea. You review each submission." : "Review applications and proposals before work begins.") : "Invite people to propose an improvement or pick a task. Pausing keeps existing work active."}</p>
- <div class="workRow">${button("settings", board.enabled ? "Pause collaboration" : "Open to collaboration", "", board.enabled ? "soft" : "primary")}${board.enabled ? button("create", "Post opportunity", "", "primary") + button("starters", "Choose starter ideas") : ""}</div>
- ${board.enabled ? (board.base ? `<div class="workRow">${button("instant", board.instant ? "Require approval" : "Allow immediate starts")}<small>One contributor per task. No access to deployment or private data.</small></div>` : "<aside>Connect openly licensed source to allow immediate starts and direct code submissions.</aside>") : ""}`
-     : board.enabled
-       ? `<div class="buildIntro"><a class="primary" href="/p/${p.id}#build">Start with an idea →</a><p>Prefer to work manually?</p><p>${board.instant ? "Get the source and build with your agent. No GitHub account needed." : "Suggest a change and wait for the creator’s approval."}</p>${signed ? button("propose", "Propose an improvement", "", "primary") : '<a href="/signin" class="joinLogin soft">Sign in to contribute →</a>'}</div>`
-       : ""
+   board.enabled
+     ? `<div class="buildIntro"><a class="primary" href="/p/${p.id}#build">Start with an idea →</a><p>Prefer to work manually?</p><p>${board.instant ? "Get the source and build with your agent. No GitHub account needed." : "Suggest a change and wait for the creator’s approval."}</p>${signed ? button("propose", "Propose an improvement", "", "primary") : '<a href="/signin" class="joinLogin soft">Sign in to contribute →</a>'}</div>`
+     : ""
  }
  ${board.enabled && board.base ? button("starter", "Get the build package") : ""}
  ${board.enabled ? '<button class="soft shareBuild" data-a="shareBuild">' + i("share-2") + " Share collaboration</button>" : ""}
@@ -216,6 +276,11 @@ export function boardUI({
     const t = board.tasks.find((x) => x.task === task);
     b.disabled = true;
     try {
+      if (op === "connect") {
+        dialog("Agent access", connectionCard(e, handle, p.id, connected));
+        bindConnect(modal);
+        return;
+      }
       if (op === "refresh") return await refresh();
       if (op === "starters") {
         const options = starters(p);

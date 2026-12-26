@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const scopes = [
   "source:stage",
@@ -34,6 +34,98 @@ export function agents({
   db.exec(`CREATE TABLE IF NOT EXISTS agentKeys(
  id TEXT PRIMARY KEY,owner TEXT NOT NULL,label TEXT,hash TEXT UNIQUE,permissions TEXT,remaining INTEGER CHECK(remaining>=0),expires INTEGER);
  CREATE TABLE IF NOT EXISTS receipts(keyId TEXT,ref TEXT,signature TEXT,response TEXT,PRIMARY KEY(keyId,ref));`);
+  // Pairing grants no access until the creator confirms the code in their
+  // signed-in browser. Only the requesting client can redeem the grant.
+  const pending = new Map();
+  function pair({ owner, body, client, base, send }) {
+    const { action, id } = body;
+    const now = Date.now();
+    for (const [key, r] of pending) if (r.expires <= now) pending.delete(key);
+    const missing = () =>
+      send(
+        {
+          error:
+            "Connection expired or unavailable. Ask your agent to start again.",
+        },
+        404,
+      );
+    if (action === "startAgent") {
+      if (pending.size >= 400 || limited("pair:" + client, 15, 3600000))
+        return send({ error: "Please retry later." }, 429);
+      if (
+        typeof body.handle !== "string" ||
+        body.handle.length > 70 ||
+        typeof body.label !== "string" ||
+        !body.label.trim() ||
+        body.label.length > 50
+      )
+        return send(
+          { error: "Provide your public handle and agent name." },
+          400,
+        );
+      const account = sql(
+        "SELECT owner FROM creators WHERE handle=? COLLATE NOCASE",
+        body.handle,
+      )[0];
+      if (!account)
+        return send({ error: "Check your Made So Far handle." }, 404);
+      const id = randomUUID(),
+        ticket = randomBytes(32).toString("base64url"),
+        code = String(randomInt(10000000, 100000000));
+      pending.set(id, {
+        owner: account.owner,
+        label: body.label.trim(),
+        hash: digest(ticket),
+        code,
+        tries: 5,
+        expires: now + 600000,
+      });
+      return send(
+        { id, ticket, code, url: base + "/agents?connect=" + id },
+        201,
+      );
+    }
+    const r = pending.get(id);
+    if (!r) return missing();
+    if (action === "finishAgent") {
+      if (typeof body.ticket !== "string" || digest(body.ticket) !== r.hash)
+        return missing();
+      if (!r.permissions)
+        return send(
+          { error: "Waiting for your approval in Made So Far." },
+          409,
+        );
+      pending.delete(id);
+      return manage({
+        owner: r.owner,
+        body: { label: r.label, permissions: r.permissions },
+        send,
+      });
+    }
+    if (!owner || r.owner !== owner)
+      return send(
+        { error: "Sign in with the account that requested this connection." },
+        403,
+      );
+    if (r.permissions)
+      return send({ error: "Already approved. Return to your agent." }, 409);
+    if (action === "viewAgent")
+      return send({ label: r.label, expires: r.expires });
+    if (body.mode === "cancel") {
+      pending.delete(id);
+      return send({ cancelled: true });
+    }
+    if (!["read", "manage"].includes(body.mode) || body.code !== r.code) {
+      if (--r.tries === 0) pending.delete(id);
+      return send(
+        { error: "Check the eight digits shown by your agent." },
+        400,
+      );
+    }
+    r.permissions = ["collaboration:read"];
+    if (body.mode === "manage") r.permissions.push("collaboration:manage");
+    return send({ approved: true });
+  }
   function manage({ owner, body, send }) {
     if (!owner) return send({ error: "Sign in." }, 401);
     const keys = sql(
@@ -145,6 +237,47 @@ export function agents({
       permissions = JSON.parse(key.permissions);
     if (!social.access.allowed(owner, "agents")) return send({}, 403);
     social.access.track("agentCalls", owner);
+    if (path === "/api/v1/collaboration" && method === "GET") {
+      if (!permissions.includes("collaboration:read"))
+        return send({ error: "Requires collaboration:read" }, 403);
+      const projects = sql(
+        "SELECT id,json_extract(data,'$.title') title FROM projects WHERE owner=? AND json_extract(data,'$.visibility')='public' ORDER BY rowid DESC",
+        owner,
+      ).flatMap(({ id, title }) => {
+        const board = boards.view(id, owner);
+        if (!board) return [];
+        const attention = board.tasks.flatMap((t) => {
+          const requests = t.applications
+            .filter((a) => a.state === "pending")
+            .map((a) => a.request);
+          if (!requests.length && t.status !== "review") return [];
+          return [
+            {
+              task: t.task,
+              title: t.title,
+              requests,
+              version:
+                t.status === "review" ? t.versions.at(-1).version : undefined,
+            },
+          ];
+        });
+        return [
+          {
+            id,
+            title,
+            enabled: board.enabled,
+            instant: board.instant,
+            attention,
+          },
+        ];
+      });
+      return send({
+        handle: social.account(owner).handle,
+        permissions,
+        expires: key.expires,
+        projects,
+      });
+    }
     if (path === "/api/v1/reviews" && method === "GET") {
       if (!permissions.includes("collaboration:read"))
         return send({ error: "Requires collaboration:read" }, 403);
@@ -382,5 +515,5 @@ export function agents({
       };
     });
   }
-  return { manage, api };
+  return { manage, api, pair };
 }

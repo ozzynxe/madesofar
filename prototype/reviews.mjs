@@ -181,6 +181,125 @@ try {
   data = db.prepare("select data from boards where id=?").get(id).data;
   const post = async (data) =>
     await page.request.post(base + "/api", { headers: { origin: base }, data });
+  const { connect } = await import("../public/connect.mjs");
+  const cli = (cmd, arg, body) =>
+    connect([cmd, "maker", arg], {
+      home: dir,
+      request: (url, opts) => {
+        assert.equal(new URL(url).origin, "https://madesofar.com");
+        assert.equal(opts.redirect, "error");
+        return fetch(base + new URL(url).pathname + new URL(url).search, opts);
+      },
+      input: [JSON.stringify(body)],
+    });
+  await page.goto(base + "/p/" + id + "#collaboration");
+  await page.waitForSelector(".reviewItem");
+  assert.equal(await page.locator("[data-op=settings]").isVisible(), false);
+  assert.equal(await page.locator(".reviewItem").count(), 1);
+  await page.click("[data-op=connect]");
+  await page.waitForSelector("dialog .copyConnect");
+  assert.match(await page.locator("dialog details p").textContent(), /@maker/);
+  await page.click("dialog [data-a=close]");
+  if (process.env.PAIR_SCREEN)
+    await page
+      .locator("#collaboration")
+      .screenshot({ path: "output/pair/board.png" });
+  assert.equal(
+    await page.locator(".creatorQueue .primary").getAttribute("href"),
+    "/p/" + id + "/reviews/" + version,
+  );
+  const cancelled = await cli("start", "Cancelled agent");
+  await page.context().clearCookies();
+  await page.goto(cancelled.url);
+  await page.getByText("Sign in to connect").click();
+  await auth();
+  await page.goto(base + "/");
+  await page.waitForURL(cancelled.url);
+  await page.click("#cancelAgent");
+  await page.getByText("Connection cancelled").waitFor();
+  await assert.rejects(cli("finish"), /expired/);
+  for (const mode of ["read", "manage"]) {
+    const start = await cli("start", "Test agent");
+    assert.deepEqual(Object.keys(start), ["url", "code", "expiresInMinutes"]);
+    const requestId = new URL(start.url).searchParams.get("connect");
+    assert.equal(
+      (
+        await visitor.request.post(base + "/api", {
+          headers: { origin: base },
+          data: {
+            action: "authorizeAgent",
+            mode,
+            id: requestId,
+            code: start.code,
+          },
+        })
+      ).status(),
+      403,
+    );
+    await assert.rejects(cli("finish"), /Waiting/);
+    await page.goto(start.url);
+    await page.waitForSelector("#approveAgent");
+    assert.equal(
+      await page.locator("input[name=mode]:checked").inputValue(),
+      "read",
+    );
+    if (mode === "manage") await page.check("input[value=manage]");
+    await page.fill(".pairCard input[type=text]", "00000000");
+    await page.click("#approveAgent");
+    await page.getByText("Check the eight digits", { exact: false }).waitFor();
+    await page.fill(".pairCard input[type=text]", start.code);
+    if (process.env.PAIR_SCREEN)
+      await page.screenshot({
+        path: "output/pair/approve.png",
+        fullPage: true,
+      });
+    await page.click("#approveAgent");
+    await page.getByText("Approved for", { exact: false }).waitFor();
+    assert.equal(
+      (
+        await post({
+          action: "finishAgent",
+          id: requestId,
+          ticket: "unrelated",
+        })
+      ).status(),
+      404,
+    );
+    assert.equal(
+      (await cli(mode === "read" ? "wait" : "finish")).connected,
+      true,
+    );
+    await assert.rejects(cli("finish"));
+    await page.goto(base + "/p/" + id + "#collaboration");
+    await page.getByText("Ask my agent", { exact: true }).waitFor();
+    const inbox = await cli("inbox");
+    assert.equal(inbox.projects[0].attention[0].version, version);
+    assert.equal((await cli("reviews")).reviews[0].version, version);
+    assert.equal((await cli("change", id, { version })).patch, patch);
+    const decide = () =>
+      cli("manage", id, {
+        op: "review",
+        task: fixture.task,
+        version,
+        decision: "changes",
+        note: "Try a narrow phone",
+      });
+    if (mode === "read")
+      await assert.rejects(decide(), /Requires collaboration:manage/);
+    else {
+      await decide();
+      assert.equal((await cli("board", id)).tasks[0].status, "changes");
+      reset();
+    }
+    await page.goto(base + "/agents");
+    page.once("dialog", (d) => d.accept());
+    await page.click("[data-key]");
+    await page.getByText("No agents connected").waitFor();
+    await assert.rejects(cli("inbox"), /expired/);
+  }
+  console.log(
+    "Agent connection, private review, read-only enforcement, decision and revocation passed",
+  );
   const { secret } = await (
     await post({
       action: "createKey",
@@ -233,7 +352,10 @@ try {
   assert(mails[1]?.includes(v.url));
   await page.goto(base + "/p/" + id + "#collaboration");
   assert.equal(
-    await page.getByText("Review contribution →").getAttribute("href"),
+    await page
+      .locator("#collaboration")
+      .getByText("Review contribution →")
+      .getAttribute("href"),
     new URL(v.url).pathname,
   );
   await page.click(".bell");

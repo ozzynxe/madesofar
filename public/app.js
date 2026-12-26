@@ -1,3 +1,4 @@
+import { approveConnection } from "./pair.js";
 import { buildPage, reviewId } from "./build.mjs";
 import { landing, configure, embed, invitations, house } from "./embed.mjs";
 import { sharing } from "./sharing.mjs";
@@ -407,6 +408,9 @@ function render() {
     return;
   }
   if (location.pathname === "/agents") {
+    const connect = new URLSearchParams(location.search).get("connect");
+    if (/^[a-f0-9-]{36}$/.test(connect))
+      return approveConnection({ main, post, e, session, id: connect });
     const upload = location.hash.match(/^#upload=([a-f0-9-]{36})$/);
     if (upload)
       return uploadApproval({
@@ -690,7 +694,7 @@ function detail(p) {
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${p.sample ? btn("copy", i("link") + "Copy link") : p.mine ? "" : btn("shareProject", i("share-2") + "Share project", "soft")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
- ${p.mine && !p.sample ? '<a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><section id="creatorDesk" aria-label="Creator dashboard"></section>' : ""}
+ ${p.mine && !p.sample ? `<div class="creatorQueue"><a href="/reviews">Reviews &amp; alerts</a><a href="/agents">${session.hasReviewAgent ? "Manage agents" : "Connect my agent"}</a></div><section id="creatorDesk" aria-label="Creator dashboard"></section>` : ""}
  <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
  ${
    p.sample
@@ -698,7 +702,7 @@ function detail(p) {
      : `<section class="testIntro">
  <div class="testLabel">${i("pencil")} Up next</div><strong>${e(p.question || "Try the main feature. What was easy, and where did you get stuck?")}</strong>
  <div class="tryMeta">${e([accessText(p), external ? "Opens in a new tab" : home ? "Uses your current session" : p.demo ? "Standalone demo" : new URL(demoUrl).hostname].filter(Boolean).join(" · "))}</div>
- <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Manage team" : p.collaboration.enabled ? "Build with me" : "View team") + "</button>" : ""}</div><aside class="previewHint"></aside>
+ <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Collaboration" : p.collaboration.enabled ? "Build with me" : "View team") + "</button>" : ""}</div><aside class="previewHint"></aside>
  <div id="reward"></div></section>`
  }
  <div id="play"></div><div id="live"></div><div class="preview">${preview(p)}${save(p)}</div><section id="projectLog" hidden></section></div>
@@ -738,6 +742,8 @@ function detail(p) {
         '<section aria-label="Collaboration" id="collaboration" class="workBoard">Loading opportunities…</section>',
       );
       boardUI({
+        connected: session.hasReviewAgent,
+        handle: community.me?.handle,
         p,
         box: $("#collaboration"),
         e,
@@ -1378,7 +1384,7 @@ document.onclick = async (ev) => {
       const u = community.me;
       dialog(
         "Creator profile",
-        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><a class="agentLink" href="/agents">Agent access &amp; API keys →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
+        `<a class="creator" href="/@${e(u.handle)}">${avatar(u)} View @${e(u.handle)} ↗</a><div class="membership"><strong>Free plan</strong>${u.founding ? '<span class="founder">Founding member</span>' : ""}${session.membership?.admin ? '<a href="/admin">Admin dashboard →</a>' : ""}</div><form id="creatorForm"><label>Public display name<input name="name" maxlength="40" value="${e(u.name)}"></label><label>Bio<textarea name="bio" maxlength="240">${e(u.bio)}</textarea></label><label>Website<input name="website" type="url" pattern="https://.*" value="${e(u.website)}" placeholder="https://"></label><aside>Your handle and public projects appear on your profile.</aside><button class="primary">Save profile</button></form><a class="agentLink" href="/reviews">Contribution reviews &amp; alerts →</a><a class="agentLink" href="/agents">Connect or manage agents →</a><section class="signin">${btn("Exchange", i("coins") + community.credits + (community.credits === 1 ? " credit" : " credits") + " · Feedback exchange", "soft")}${btn("logout", "Sign out")}</section>`,
       );
       return;
     }
@@ -1558,6 +1564,7 @@ if (location.pathname === "/" && returnPath) {
     returnPath === "/reviews" ||
     /^\/p\/[a-f0-9-]{36}\/reviews\/[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath === "/agents" ||
+    /^\/agents\?connect=[a-f0-9-]{36}$/.test(returnPath) ||
     /^\/agents#upload=[a-f0-9-]{36}$/.test(returnPath) ||
     returnPath.startsWith("/share#share?")
   )

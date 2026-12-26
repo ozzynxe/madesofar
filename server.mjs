@@ -511,6 +511,13 @@ export const server = createServer(async (req, res) => {
         earlyAccess: access.early,
         membership: session ? access.membership(owner) : undefined,
         login: session?.login,
+        hasReviewAgent:
+          !!session &&
+          !!sql(
+            "SELECT 1 FROM agentKeys,json_each(agentKeys.permissions) p WHERE owner=? AND expires>? AND p.value='collaboration:read' LIMIT 1",
+            owner,
+            Date.now(),
+          ).length,
         email: emailEnabled,
         google: !!googleId && (!origin || origin === base),
         github: github && (!!origin || base.includes("127.0.0.1")),
@@ -882,6 +889,25 @@ export const server = createServer(async (req, res) => {
       ].includes(action)
     )
       return social.action({ body, field, owner, get, send });
+    if (
+      ["startAgent", "finishAgent", "viewAgent", "authorizeAgent"].includes(
+        action,
+      )
+    ) {
+      if (
+        path !== "/api" ||
+        (!["startAgent", "finishAgent"].includes(action) &&
+          req.headers.origin !== base)
+      )
+        return send({}, 403);
+      return agent.pair({
+        owner: session?.owner,
+        body,
+        client,
+        base: origin || base,
+        send,
+      });
+    }
     if (["listKeys", "createKey", "revokeKey"].includes(action)) {
       if (req.headers.origin !== base)
         return send({ error: "Use the Agent access page." }, 403);

@@ -1,3 +1,4 @@
+import { connectionCard, bindConnect } from "./pair.js";
 const permissions = {
   "source:stage":
     "Upload private ZIPs for your review without permission to publish",
@@ -20,12 +21,15 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
     "/agents.md and prepare a Made So Far draft for this project.";
   main.innerHTML = `<section class="agents"><a href="/">← Explore</a>
  <h1>Agent access</h1>
- <p>Ask your coding agent to prepare a showcase. You can review it before publishing, with no key required.</p>
+ ${me ? connectionCard(e, me.handle) : "<p>Sign in to connect your coding agent.</p>"}
+ <section class="panel"><h2>Connections</h2><p>Access expires after 90 days. Revoke a connection to stop access immediately.</p>
+ ${me ? `<div id="keyList" aria-live="polite"></div><details ${location.hash === "#reviews" ? "open" : ""}><summary>Advanced · Manual API keys</summary><button class="soft" id="newKey">${i("plus")}Create API key</button></details>` : signIn()}</section>
+ <details><summary>Share a project with an agent</summary> <p>Ask your coding agent to prepare a showcase. You can review it before publishing, with no key required.</p>
  <div class="agentPrompt"><p>${e(prompt)}</p><button class="soft" id="copyPrompt">${i("copy")}Copy prompt</button></div>
  <div class="agentLinks"><a href="/agents.md">Agent instructions ↗</a><a href="/share">Open share form →</a></div>
  <section class="panel"><h2>Share source once</h2><p>Ask your agent to read the <a href="/agents.md#share-source-without-github">source guide</a>, check your project in a clean folder and request a private upload${me ? " for @" + e(me.handle) : ""}. Open its approval link and compare the ZIP fingerprint. You can review it here before sharing.</p><a href="/share">Share a project →</a></section>
- <section class="panel"><h2>API keys</h2><p>Give an agent ongoing access to your projects. Keys expire after 90 days and can be revoked at any time.</p>
- ${me ? `<div id="keyList" aria-live="polite"></div><button class="primary" id="newKey">${i("plus")}Create API key</button>` : signIn()}</section></section>`;
+ </details></section>`;
+  bindConnect(main);
   const copy = (b, value) => async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -47,16 +51,16 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
             (
               k,
             ) => `<section class="keyRow"><div><b>${e(k.label)}</b><aside>Expires ${e(new Date(k.expires).toLocaleDateString())} ${k.permissions.includes("tests:request") ? " · " + k.remaining + " credits left on key" : ""}</aside>
- ${k.permissions.map((p) => `<small>${e(p)}</small>`).join(" ")}</div><button class="soft" aria-label="Revoke ${e(k.label)}" data-key="${k.id}">Revoke</button></section>`,
+ ${k.permissions.map((p) => `<small>${e(permissions[p] || p)}</small>`).join(" ")}</div><button class="soft" aria-label="Revoke ${e(k.label)}" data-key="${k.id}">Revoke</button></section>`,
           )
-          .join("") || "<aside>No active keys</aside>";
+          .join("") || "<aside>No agents connected</aside>";
     } catch (err) {
       list.textContent = err.message;
     }
   }
   list.onclick = async (ev) => {
     const b = ev.target.closest("[data-key]");
-    if (!b || !confirm("Revoke this key immediately?")) return;
+    if (!b || !confirm("Disconnect this agent immediately?")) return;
     try {
       await post("revokeKey", { keyId: b.dataset.key });
       await refresh();
