@@ -242,7 +242,11 @@ export function buildPage(p, { main, e, post, signed, pending = [] }) {
       btn.disabled = true;
       q(".discardWork").disabled = true;
       try {
-        await post("sendWork", { id, draft });
+        const sentResult = await post("sendWork", { id, draft });
+        if (sentResult.version)
+          return shell(
+            `<h1>Revision sent</h1><p>Your updated contribution is ready for review.</p><a class="primary" href="${url}/revisions/${sentResult.version}">Follow review →</a>`,
+          );
         sent();
       } catch (err) {
         btn.disabled = false;

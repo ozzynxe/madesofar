@@ -78,11 +78,41 @@ export function reviewTools({
         criteria,
         objective,
         ...v,
+        timeline: versions.map(
+          ({ version, summary, submitted, review, recheck }) => ({
+            version,
+            summary,
+            submitted,
+            review,
+            recheck,
+          }),
+        ),
         latest: versions.at(-1).version,
         status,
         assessment,
         delivery,
         url: origin + "/p/" + id + "/reviews/" + v.version,
+      };
+    });
+  }
+  function revisions(owner) {
+    return sql(
+      `select b.id,json_extract(p.data,'$.title') project,t.value task from boards b join projects p on b.id=p.id,json_each(b.data,'$.tasks') t where json_extract(p.data,'$.visibility')='public' and json_extract(t.value,'$.assignee')=? and json_extract(t.value,'$.status')='changes'`,
+      owner,
+    ).map((row) => {
+      const { task, title, base, versions } = JSON.parse(row.task);
+      const { version, review, change, summary } = versions.at(-1);
+      return {
+        id: row.id,
+        project: row.project,
+        task,
+        title,
+        base,
+        version,
+        review,
+        change,
+        summary,
+        url: origin + "/p/" + row.id + "/revisions/" + version,
       };
     });
   }
@@ -257,5 +287,14 @@ export function reviewTools({
     run("DELETE FROM reviewPrefs WHERE id=?", id);
     run("DELETE FROM reviewJobs WHERE id=?", id);
   }
-  return { inbox, delegated, queue, browser, tick, remove, configure };
+  return {
+    revisions,
+    inbox,
+    delegated,
+    queue,
+    browser,
+    tick,
+    remove,
+    configure,
+  };
 }

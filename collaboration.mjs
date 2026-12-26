@@ -234,7 +234,7 @@ export function collaboration({
           }),
         );
         if (mine || (viewer === t.assignee && !!viewer))
-          data.versions = t.versions;
+          data.versions = t.versions.map(({ recommendation, ...sent }) => sent);
       }
       return [data];
     });
@@ -315,6 +315,7 @@ export function collaboration({
         );
         const subject = target?.title || "";
         const labels = {
+          recommend: "Drafted review",
           review: "Review · " + body.decision,
           approve: "Approved application",
           decline: "Declined application",
@@ -380,7 +381,14 @@ export function collaboration({
       (!mine &&
         !contributor &&
         (!manager ||
-          !["create", "approve", "decline", "close", "review"].includes(op)))
+          ![
+            "create",
+            "approve",
+            "decline",
+            "close",
+            "review",
+            "recommend",
+          ].includes(op)))
     )
       deny();
     if (op === "starters") {
@@ -612,8 +620,48 @@ export function collaboration({
           body.patch,
         );
       }
+      const prev = t.versions.at(-1);
+      if (body.previous !== undefined)
+        requireState(prev?.version === body.previous);
+      let recheck;
+      if (prev?.review?.decision === "changes") {
+        const old =
+          prev.change &&
+          sql(
+            "select patch from contributionPatches where id=? and version=?",
+            id,
+            prev.version,
+          )[0]?.patch;
+        const lines =
+          (change ? body.patch : "")
+            .split("\n")
+            .filter((x) => x.startsWith("+") && !x.startsWith("+++ "))
+            .map((x) => x.slice(1))
+            .join("\n") || "";
+        const findings = prev.review.findings || [];
+        recheck = {
+          previous: prev.version,
+          request: prev.review.note,
+          findings,
+          patch:
+            !old || !change
+              ? "Manual comparison needed"
+              : old === body.patch
+                ? "Identical patch"
+                : "Patch changed",
+          testsChanged:
+            (prev.change?.tests || prev.tests || "") !==
+            (change?.tests || body.tests || ""),
+          checks: findings.map((f) => ({
+            found: f.expected.filter((x) => lines.includes(x)),
+            missing: f.expected.filter((x) => !lines.includes(x)),
+          })),
+        };
+      }
       t.versions.push({
+        recheck,
         change,
+        tests: change ? undefined : field("tests", 1200, true),
         version,
         preview: link("preview", !!change),
         pullRequest: link("pullRequest"),
@@ -625,26 +673,109 @@ export function collaboration({
       onReview?.(id, p.owner, version);
       notify(p.owner, "Contribution ready for review · " + t.title, version);
       return finish({ version });
-    } else if (op === "review") {
+    } else if (op === "review" || op === "recommend") {
       if (t.assignee === actor) deny();
       const v = t.versions.at(-1),
         decision = body.decision;
       requireState(t.status === "review" && v?.version === body.version);
       if (!["changes", "accepted", "declined"].includes(decision))
         fail("Choose a review decision.");
+      const note = field("note", 1000, decision === "accepted");
+      const findings = body.findings ?? [];
+      if (
+        !Array.isArray(findings) ||
+        findings.length > 8 ||
+        (findings.length && decision !== "changes")
+      )
+        fail("Include up to eight findings with a change request.");
+      const valid = (x, max) =>
+        typeof x === "string" && x.trim() && x.length <= max;
+      const checked = findings.map((f) => {
+        const expected = f?.expected ?? [];
+        if (
+          !valid(f?.issue, 400) ||
+          !valid(f?.criteria, 500) ||
+          !Array.isArray(expected) ||
+          expected.length > 5 ||
+          !expected.every((x) => valid(x, 80))
+        )
+          fail(
+            "Include an issue, acceptance criteria and up to five optional text checks.",
+          );
+        return {
+          issue: f.issue.trim(),
+          criteria: f.criteria.trim(),
+          expected: expected.map((x) => x.trim()),
+        };
+      });
+      const prior = v.recheck?.findings || [];
+      const resolved =
+        decision === "accepted"
+          ? prior.map((_, i) => i)
+          : (body.resolved ?? []);
+      if (
+        !Array.isArray(resolved) ||
+        resolved.length > prior.length ||
+        resolved.some((i) => !Number.isInteger(i) || !prior[i])
+      )
+        fail("Check the findings marked resolved.");
+      if (op === "recommend") {
+        if (!agentLabel) deny();
+        requireState((body.replace || "") === (v.recommendation?.stamp || ""));
+        const stamp = randomUUID();
+        v.recommendation = {
+          decision,
+          note,
+          resolved,
+          findings: checked,
+          stamp,
+          agent: agentLabel,
+          created: Date.now(),
+        };
+        social.notify(
+          p.owner,
+          id,
+          "Review recommendation · " + t.title,
+          null,
+          v.version,
+        );
+        return finish({ stamp });
+      }
+      if (body.recommendation !== undefined)
+        requireState(body.recommendation === (v.recommendation?.stamp || ""));
+      if (decision === "changes")
+        for (const [i, f] of prior.entries()) {
+          if (
+            !resolved.includes(i) &&
+            !checked.some((item) => item.issue === f.issue)
+          )
+            checked.push(f);
+        }
+      if (checked.length > 8)
+        fail("Keep up to eight open findings. Mark completed items resolved.");
+      delete v.recommendation;
       v.review = {
+        resolved,
+        findings: checked,
         decision,
-        note: field("note", 1000, decision === "accepted"),
+        note,
         reviewed: Date.now(),
       };
       t.status = decision;
       if (decision !== "changes")
         t.applications.find((a) => a.owner === t.assignee).state = decision;
-      tell(
+      social.notify(
         t.assignee,
-        decision === "changes"
-          ? "Changes requested"
-          : "Contribution " + decision,
+        id,
+        "Revision · " +
+          (decision === "changes"
+            ? "Changes requested"
+            : "Contribution " + decision) +
+          " · " +
+          t.title,
+        actor,
+        null,
+        v.version,
       );
     } else fail("Unknown collaboration action.");
     return finish();

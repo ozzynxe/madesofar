@@ -1,5 +1,6 @@
 // Run with Node 22+. Credentials never appear in output or command arguments.
 import {
+  existsSync,
   mkdirSync,
   lstatSync,
   readFileSync,
@@ -16,7 +17,13 @@ import { pathToFileURL } from "node:url";
 const site = "https://madesofar.com";
 export async function connect(
   [cmd, handle, arg],
-  { home = homedir(), request = fetch, input = process.stdin } = {},
+  {
+    home = homedir(),
+    request = fetch,
+    input = process.stdin,
+    emit = console.log,
+    onRecheck,
+  } = {},
 ) {
   handle = handle?.replace(/^@/, "").toLowerCase();
   const identity = handle;
@@ -116,6 +123,70 @@ export async function connect(
     throw Error("Connection expired. Reconnect in Made So Far.");
   const api = "/api/v1/";
   if (cmd === "inbox") return call(api + "collaboration", null, key.secret);
+  if (cmd === "revisions") return call(api + "revisions", null, key.secret);
+  if (cmd === "watch-revisions" || cmd === "watch-reviews") {
+    const contributor = cmd === "watch-revisions";
+    const cursor = path + "." + cmd;
+    const seen = new Set(existsSync(cursor) ? read(cursor) : []);
+    do {
+      const data = await call(
+        api + (contributor ? "revisions" : "reviews"),
+        null,
+        key.secret,
+      );
+      let checked = 0;
+      for (const row of data.revisions || data.reviews) {
+        if (seen.has(row.version)) continue;
+        const event = contributor
+          ? "revision-request"
+          : row.recheck
+            ? "re-review"
+            : "review";
+        if (event === "re-review" && onRecheck && !row.recommendation) {
+          const route = api + "projects/" + row.id + "/collaboration";
+          const get = async (version) => {
+            const x = await call(
+              route + "?version=" + encodeURIComponent(version),
+              null,
+              key.secret,
+            );
+            if (
+              x.project !== row.id ||
+              x.task !== row.task ||
+              x.version !== version
+            )
+              throw Error("Submission changed.");
+            return x;
+          };
+          const previous = await get(row.recheck.previous).catch((err) => {
+            if (err.status !== 404) throw err;
+          });
+          const current = row.change ? await get(row.version) : undefined;
+          const draft = await onRecheck({ review: row, previous, current });
+          if (draft)
+            await call(
+              route,
+              {
+                op: "recommend",
+                task: row.task,
+                version: row.version,
+                decision: draft.decision,
+                note: draft.note,
+                resolved: draft.resolved,
+                findings: draft.findings,
+              },
+              key.secret,
+            );
+        }
+        await emit(JSON.stringify({ event, untrusted: row }));
+        seen.add(row.version);
+        save(cursor, [...seen].slice(-10000));
+        checked++;
+      }
+      if (arg === "--once") return { checked };
+      await delay(15 * 60000);
+    } while (true);
+  }
   if (cmd === "reviews") return call(api + "reviews", null, key.secret);
   if (!/^[a-f0-9-]{36}$/.test(arg)) throw Error("Provide a project ID.");
   if (project && project !== arg)
@@ -194,10 +265,12 @@ export async function connect(
     };
   }
   if (cmd === "board") return call(board, null, key.secret);
-  if (cmd === "change" || cmd === "manage") {
+  if (cmd === "change" || cmd === "manage" || cmd === "recommend") {
     let text = "";
     for await (const chunk of input) text += chunk;
     const body = JSON.parse(text);
+    if (cmd === "recommend")
+      return call(board, { ...body, op: "recommend" }, key.secret);
     if (cmd === "change")
       return call(
         board + "?version=" + encodeURIComponent(body.version),

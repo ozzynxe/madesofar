@@ -1,3 +1,4 @@
+import { timeline, comparison, recommendation, editor } from "./revisions.js";
 import { connectionCard, bindConnect } from "./pair.js";
 export async function reviewPage({ main, session, e, post, match }) {
   const path = location.pathname;
@@ -21,10 +22,10 @@ export async function reviewPage({ main, session, e, post, match }) {
     if (!match) {
       desk.innerHTML = `<h1>Contribution reviews</h1><p>Creators, maintainers and their authorized agents can review team submissions.</p>
  <h2>Waiting for you · ${reviews.length}</h2>
- ${reviews.map((v) => `<section class="panel"><small>${e(v.project)} · ${e(new Date(v.submitted).toLocaleDateString())}</small><h2><a href="${e(v.url)}">${e(v.title)} →</a></h2><p>${e(v.summary)}</p></section>`).join("") || "<p>You’re caught up. New submissions and revisions will appear here.</p>"}
+ ${reviews.map((v) => `<section class="panel"><small>${e(v.project)} · ${e(new Date(v.submitted).toLocaleDateString())}</small><h2><a href="${e(v.url)}">${e(v.title)} →</a></h2><p>${e(v.summary)}</p>${v.recommendation ? "<b>Recommendation ready</b>" : v.recheck ? "<b>Revision to verify</b>" : ""}</section>`).join("") || "<p>You’re caught up. New submissions and revisions will appear here.</p>"}
  ${connectionCard(e, session.login, null, session.hasReviewAgent)}
  ${settings.length ? `<h2>Accepted changes &amp; releases</h2>${settings.map((s) => `<p><a href="/p/${s.id}/releases">${e(s.project)} →</a></p>`).join("")}` : ""}
- <h2>Review alerts</h2><p>Enable either option for pending and future contributions. AI sends descriptions, reported test notes and changed file names to OpenAI. Patches and account details stay out.</p>
+ <a href="/agents#copyWatch">Have my agent monitor revisions →</a><h2>Review alerts</h2><p>Enable either option for pending and future contributions. AI sends descriptions, reported test notes and changed file names to OpenAI. Patches and account details stay out.</p>
  ${settings
    .map(
      (
@@ -73,23 +74,23 @@ export async function reviewPage({ main, session, e, post, match }) {
       return;
     }
     const open = v.status === "review" && v.latest === v.version;
+    const controls = open
+      ? `<section class="panel" id="decision">${recommendation(v.recommendation, e)}</section>`
+      : "";
     desk.innerHTML = `${back}<p><a href="/p/${v.id}">${e(v.project)}</a> · ${e(new Date(v.submitted).toLocaleString())}</p><h1>${e(v.title)}</h1>
  ${!open ? `<section class="panel"><h2>${v.latest !== v.version ? "Earlier version" : "Decision recorded"}</h2><p>${e(v.review?.decision)} · ${e(v.review?.note)}</p>${v.latest !== v.version ? `<a href="/p/${v.id}/reviews/${v.latest}">Open latest version →</a>` : ""}</section>` : ""}
  ${v.status === "accepted" && settings.length ? `<a class="primary" href="/p/${v.id}/releases">Prepare release →</a>` : ""}
+ ${comparison(v, e, open)}${v.recommendation ? controls : ""}
  <section class="panel"><h2>Contributor’s proposal</h2><p>${e(v.summary)}</p>
+ ${v.tests ? `<h3>Reported tests</h3><p>${e(v.tests)}</p>` : ""}
  ${v.preview ? `<a target="_blank" rel="noopener noreferrer" href="${e(v.preview)}">Try external preview ↗</a>` : ""}
  ${v.pullRequest ? `<a target="_blank" rel="noopener noreferrer" href="${e(v.pullRequest)}"> View pull request ↗</a>` : ""}
  ${v.change ? `<h3>Reported tests</h3><p>${e(v.change.tests)}</p><p>${e(v.change.dependencies)}</p><details><summary>${v.change.files.length} files · +${v.change.added} / −${v.change.removed}</summary><p>${v.change.files.map(e).join("<br>")}</p></details>` : ""}
  <details><summary>Original request</summary><p>${e(v.objective)}</p><p>${e(v.criteria)}</p></details></section>
  ${v.assessment || settings[0]?.analyze ? `<section class="panel"><h2>AI summary</h2><p class="assessment">${e(v.assessment || "Pending. Refresh in a moment.")}</p><small>Based on submitted notes and file names. Verify the actual change before deciding.</small></section>` : ""}
- <section class="panel"><h2>Review with my agent</h2><p>Ask your <a href="/agents">connected agent</a> to review this version or attach the private package to your agent. Ask it to check the proposal against the original request in an isolated copy and recommend a decision.</p><button class="soft" id="askReview">Copy review request</button><button class="soft" id="package">Download review package</button><p role="status"></p></section>
- ${
-   open
-     ? `<section class="panel" id="decision"><h2>Your decision</h2><p>Accepting gives public credit. Your app stays unchanged. Each button sends your decision immediately.</p>
- <label>Note to the contributor<textarea maxlength="1000" placeholder="Explain what to change or why you’re declining. Optional for acceptance."></textarea></label>
- <div class="choices"><button class="primary" data-choice="accepted">Accept</button><button class="soft" data-choice="changes">Request changes</button><button class="soft" data-choice="declined">Decline</button></div><p role="alert"></p></section>`
-     : ""
- }`;
+ <section class="panel"><h2>Review with my agent</h2><p>Ask your <a href="/agents">connected agent</a> to review this version or attach the private package to your agent. Enable “Draft review recommendations” when connecting to receive editable feedback here. Refresh this page after your agent saves a draft.</p><button class="soft" id="askReview">Copy review request</button><button class="soft" id="package">Download review package</button><p role="status"></p></section>
+ ${v.recommendation ? "" : controls}${timeline(v.timeline, e)}`;
+    const fields = editor(desk, v.recommendation, e);
     desk.querySelector("#askReview").onclick = async (ev) => {
       const b = ev.currentTarget;
       const request =
@@ -97,7 +98,7 @@ export async function reviewPage({ main, session, e, post, match }) {
         v.url +
         ". Follow " +
         location.origin +
-        "/agents.md#creator-reviews. Verify the exact version, inspect the submission in isolation and recommend a decision. Do not send a decision.";
+        "/agents.md#creator-reviews. Verify the exact version, inspect the submission in isolation and check the prior findings and test evidence on any revision. Follow /agents.md#revision-workflow to save a private recommendation with editable findings if authorized. Do not send a decision.";
       try {
         await navigator.clipboard.writeText(request);
         b.textContent = "Copied · Paste into your agent";
@@ -141,7 +142,7 @@ export async function reviewPage({ main, session, e, post, match }) {
     const buttons = desk.querySelectorAll("[data-choice]");
     for (const b of buttons)
       b.onclick = async () => {
-        const note = desk.querySelector("textarea"),
+        const note = desk.querySelector("#reviewNote"),
           decision = b.dataset.choice;
         const alert = desk.querySelector("[role=alert]");
         if (decision !== "accepted" && !note.value.trim()) {
@@ -157,6 +158,12 @@ export async function reviewPage({ main, session, e, post, match }) {
             task: v.task,
             version: v.version,
             decision,
+            resolved: Array.from(
+              desk.querySelectorAll(".resolved:checked"),
+              (el) => Number(el.value),
+            ),
+            recommendation: v.recommendation?.stamp || "",
+            findings: decision === "changes" ? fields() : [],
             note: note.value.trim(),
           });
           location.reload();

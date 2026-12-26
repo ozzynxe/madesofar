@@ -1,5 +1,7 @@
 import { connectionCard, bindConnect } from "./pair.js";
 const permissions = {
+  "collaboration:recommend":
+    "Draft private review recommendations for your approval",
   "release:prepare":
     "Record integration results and prepare private releases (also select collaboration read)",
   "source:stage":
@@ -26,6 +28,13 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
  ${me ? connectionCard(e, me.handle) : "<p>Sign in to connect your coding agent.</p>"}
  <section class="panel"><h2>Connections</h2><p>Access expires after 90 days. Revoke a connection to stop access immediately.</p>
  ${me ? `<div id="keyList" aria-live="polite"></div><details ${location.hash === "#reviews" ? "open" : ""}><summary>Advanced · Manual API keys</summary><button class="soft" id="newKey">${i("plus")}Create API key</button></details>` : signIn()}</section>
+ ${
+   me
+     ? `<section class="panel"><h2>Follow revisions</h2><p>Give your agent these instructions to monitor your contributions and recheck revised submissions. Alerts run while your agent is monitoring. Only enable draft recommendations if you want feedback saved here.</p>
+<details><summary>Agent instructions</summary><p id="watchText">${e("Use the latest " + location.origin + "/connect.mjs for @" + me.handle + " and follow " + location.origin + "/agents.md#revision-workflow. Monitor revision requests and revised reviews every 15 minutes while running. Tell me when my work needs changes and give me its private link. For incoming revisions, independently check each prior issue and test the updated patch in isolation. If authorized, save a private recommendation. Never send decisions or contributions, deploy, or publish. Tell me if continuous monitoring is unavailable.")}</p></details>
+<button class="soft" id="copyWatch">Copy monitoring instructions</button></section>`
+     : ""
+ }
  <details><summary>Share a project with an agent</summary> <p>Ask your coding agent to prepare a showcase. You can review it before publishing, with no key required.</p>
  <div class="agentPrompt"><p>${e(prompt)}</p><button class="soft" id="copyPrompt">${i("copy")}Copy prompt</button></div>
  <div class="agentLinks"><a href="/agents.md">Agent instructions ↗</a><a href="/share">Open share form →</a></div>
@@ -43,6 +52,8 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
   const promptButton = main.querySelector("#copyPrompt");
   promptButton.onclick = copy(promptButton, prompt);
   if (!me) return;
+  const watch = main.querySelector("#copyWatch");
+  watch.onclick = copy(watch, main.querySelector("#watchText").textContent);
   const list = main.querySelector("#keyList");
   async function refresh() {
     try {

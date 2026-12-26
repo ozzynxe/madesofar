@@ -18,6 +18,26 @@ export function handoff({
 }) {
   db.exec(`CREATE TABLE IF NOT EXISTS workDrafts(draft TEXT PRIMARY KEY,id TEXT NOT NULL,actor TEXT NOT NULL,idea TEXT,revision TEXT,secret TEXT,expires INTEGER,result TEXT);
  CREATE INDEX IF NOT EXISTS workOwner ON workDrafts(actor,id)`);
+  if (!sql("pragma table_info(workDrafts)").some((c) => c.name === "previous"))
+    db.exec("alter table workDrafts add column previous TEXT");
+  function pendingRevision(id, actor, previous, revision) {
+    const t = boards
+      .view(id, actor)
+      ?.tasks.find(
+        (x) =>
+          x.status === "changes" && x.versions?.at(-1)?.version === previous,
+      );
+    if (
+      !t ||
+      !t.applications.some(
+        (a) =>
+          a.state === "approved" && a.handle === social.account(actor)?.handle,
+      ) ||
+      (t.base?.revision || "") !== revision
+    )
+      fail("This request changed. Open the latest feedback.", 409);
+    return t.task;
+  }
   const clean = () => run("DELETE FROM workDrafts WHERE expires<=?", now());
   clean();
   setInterval(clean, 600000).unref();
@@ -56,7 +76,17 @@ export function handoff({
         fail("Too many drafts. Try again later.", 429);
       const idea = field(body.idea, 1000),
         revision = field(body.revision ?? "", 80, true);
-      eligible(id, actor, revision);
+      const previous = body.previous ?? null;
+      if (previous !== null) {
+        if (
+          !session ||
+          session.owner !== owner ||
+          typeof previous !== "string" ||
+          !previous
+        )
+          fail("Sign in as the contributor.", 403);
+        pendingRevision(id, owner, previous, revision);
+      } else eligible(id, actor, revision);
       clean();
       if (
         sql("SELECT count(*) n FROM workDrafts")[0].n >= 400 ||
@@ -70,7 +100,7 @@ export function handoff({
         draft = randomUUID(),
         expires = now() + 86400000;
       run(
-        "INSERT INTO workDrafts VALUES(?,?,?,?,?,?,?,NULL)",
+        "INSERT INTO workDrafts VALUES(?,?,?,?,?,?,?,NULL,?)",
         draft,
         id,
         actor,
@@ -78,6 +108,7 @@ export function handoff({
         revision,
         hash(key),
         expires,
+        previous,
       );
       return { draft, key, expires };
     }
@@ -100,6 +131,17 @@ export function handoff({
     if (!result || action !== "sendWork")
       fail("No draft is ready to send.", 409);
     return social.atomic(() => {
+      if (row.previous) {
+        const task = pendingRevision(id, owner, row.previous, row.revision);
+        const { version } = boards.mutate(id, owner, {
+          ...result,
+          op: "submit",
+          task,
+          previous: row.previous,
+        });
+        drop();
+        return { task, version };
+      }
       eligible(id, actor, row.revision);
       const brief = {
         title: row.idea.length > 90 ? row.idea.slice(0, 87) + "…" : row.idea,
@@ -160,7 +202,7 @@ export function handoff({
     const row = get(draft);
     if (row?.secret !== digest)
       fail("Permission expired, invalid or already used.", 403);
-    eligible(row.id, row.actor, row.revision);
+    if (!row.previous) eligible(row.id, row.actor, row.revision);
     const input = JSON.parse(Buffer.concat(chunks));
     const result = {
       summary: field(input.summary, 1200),

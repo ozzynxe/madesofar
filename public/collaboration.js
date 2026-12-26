@@ -56,6 +56,7 @@ export function boardUI({
       base,
       instructions: board.instructions,
       submit: location.origin + "/agents.md",
+      revisionRequest: t.versions?.at(-1)?.review,
       reviews: t.versions?.map((v) => v.review?.note).filter(Boolean),
     };
   }
@@ -127,6 +128,7 @@ export function boardUI({
  <div class="workRow"><small>${e(t.role)}</small><b>${labels[t.status]}</b></div>
  ${t.proposed && t.status !== "accepted" ? "<small>Member proposal · visible to you and the project team</small>" : ""}
  <h3>${e(t.title)}</h3><p>${e(t.objective)}</p>
+ ${!manages && versions.length ? `<a class="primary" href="/p/${p.id}/revisions/${versions.at(-1).version}">${t.status === "changes" ? "Revise with my agent" : "Follow review"} →</a>` : ""}
  ${t.contributor ? `<p>Contributed by ${person(t.contributor)} · ${e(t.role)}</p>` : ""}
  <details><summary>Contribution brief</summary><b>What success looks like</b><p>${e(t.criteria)}</p>
  ${t.constraints ? "<b>Constraints</b><p>" + e(t.constraints) + "</p>" : ""}

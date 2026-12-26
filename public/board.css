@@ -2297,3 +2297,38 @@ dialog:has(.projectShare) {
   width: auto;
   margin-right: 8px;
 }
+
+.conversation article,
+.finding {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 12px 0;
+  background: white;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.conversation article {
+  border-left: 4px solid #2444ec;
+}
+.revisionDesk .panel,
+.reviewDesk .recheck {
+  overflow-wrap: anywhere;
+  position: static;
+  max-height: none;
+}
+.revisionDesk textarea,
+.finding textarea {
+  width: 100%;
+  margin: 8px 0;
+}
+.revisionDesk button,
+.reviewDesk #decision button {
+  white-space: normal;
+  margin: 6px 0;
+}
+.revisionDesk p,
+.conversation p,
+.finding p {
+  white-space: pre-wrap;
+}

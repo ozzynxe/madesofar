@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const scopes = [
+  "collaboration:recommend",
   "release:prepare",
   "source:stage",
   "projects:write",
@@ -148,6 +149,7 @@ export function agents({
       );
     }
     r.permissions = ["collaboration:read"];
+    if (body.recommend === true) r.permissions.push("collaboration:recommend");
     if (!r.grant && body.prepare === true)
       r.permissions.push("release:prepare", "source:stage");
     if (body.mode === "manage") r.permissions.push("collaboration:manage");
@@ -377,6 +379,11 @@ export function agents({
         projects,
       });
     }
+    if (path === "/api/v1/revisions" && method === "GET") {
+      if (bound || !permissions.includes("collaboration:read"))
+        return send({}, 403);
+      return send({ revisions: reviews.revisions(owner) });
+    }
     if (path === "/api/v1/reviews" && method === "GET") {
       if (!permissions.includes("collaboration:read"))
         return send({ error: "Requires collaboration:read" }, 403);
@@ -410,16 +417,19 @@ export function agents({
     const scope = collab
       ? method === "GET"
         ? "collaboration:read"
-        : [
-              "submit",
-              "apply",
-              "withdraw",
-              "propose",
-              "start",
-              "prototype",
-            ].includes(body.op)
-          ? "collaboration:contribute"
-          : "collaboration:manage"
+        : body.op === "recommend" &&
+            !permissions.includes("collaboration:manage")
+          ? "collaboration:recommend"
+          : [
+                "submit",
+                "apply",
+                "withdraw",
+                "propose",
+                "start",
+                "prototype",
+              ].includes(body.op)
+            ? "collaboration:contribute"
+            : "collaboration:manage"
       : resource === "tests"
         ? "tests:request"
         : resource === "feedback"

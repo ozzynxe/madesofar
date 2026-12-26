@@ -233,6 +233,8 @@ function exchange() {
   paint();
 }
 function noticeLink(n) {
+  if (n.message.startsWith("Revision · ") && n.feedbackRef)
+    return "/p/" + n.id + "/revisions/" + n.feedbackRef;
   if (n.message.startsWith("Ready to integrate · "))
     return "/p/" + n.id + "/releases";
   if (n.message.startsWith("Team · "))
@@ -405,6 +407,16 @@ function render() {
   active = list.find((p) => p.id === id());
   if (location.pathname === "/impact")
     return impactPage({ main, e, post, signed: !!session.login });
+  const revisionMatch = location.pathname.match(
+    /^\/p\/([a-f0-9-]{36})\/revisions\/([a-f0-9-]{36})$/,
+  );
+  if (revisionMatch) {
+    import("./revisions.js").then(({ revisionPage }) => {
+      if (location.pathname === revisionMatch[0])
+        revisionPage({ main, e, post, session, match: revisionMatch });
+    });
+    return;
+  }
   const releaseMatch = location.pathname.match(
     /^\/p\/([a-f0-9-]{36})\/releases$/,
   );
@@ -1670,7 +1682,9 @@ if (location.pathname === "/" && returnPath) {
     returnPath === "/my-projects#recover" ||
     returnPath === "/reviews" ||
     /^\/p\/[a-f0-9-]{36}\/releases$/.test(returnPath) ||
-    /^\/p\/[a-f0-9-]{36}\/reviews\/[a-f0-9-]{36}$/.test(returnPath) ||
+    /^\/p\/[a-f0-9-]{36}\/(?:reviews|revisions)\/[a-f0-9-]{36}$/.test(
+      returnPath,
+    ) ||
     returnPath === "/agents" ||
     /^\/agents\?connect=[a-f0-9-]{36}$/.test(returnPath) ||
     /^\/agents#upload=[a-f0-9-]{36}$/.test(returnPath) ||
