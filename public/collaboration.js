@@ -108,7 +108,9 @@ export function boardUI({
   const brief = (t) =>
     location.origin + "/briefs/" + p.id + (t.task ? "/" + t.task : "");
   function opportunity(t) {
-    const own = !p.mine && t.applications[0];
+    const own = !p.mine && t.applications.find((a) => a.handle === handle);
+    const manages =
+      p.mine || (p.maintaining && !t.ownSubmission && own?.state !== "pending");
     const canSubmit =
       own?.state === "approved" && ["working", "changes"].includes(t.status);
     const versions = t.versions || [];
@@ -123,14 +125,14 @@ export function boardUI({
 
     return `<section class="opportunity" data-task="${t.task}">
  <div class="workRow"><small>${e(t.role)}</small><b>${labels[t.status]}</b></div>
- ${t.proposed && t.status !== "accepted" ? "<small>Member proposal · visible to you and the other participant</small>" : ""}
+ ${t.proposed && t.status !== "accepted" ? "<small>Member proposal · visible to you and the project team</small>" : ""}
  <h3>${e(t.title)}</h3><p>${e(t.objective)}</p>
  ${t.contributor ? `<p>Contributed by ${person(t.contributor)} · ${e(t.role)}</p>` : ""}
  <details><summary>Contribution brief</summary><b>What success looks like</b><p>${e(t.criteria)}</p>
  ${t.constraints ? "<b>Constraints</b><p>" + e(t.constraints) + "</p>" : ""}
  ${!t.proposed && t.status !== "closed" && (board.enabled || t.status !== "open") ? `<div class="workRow">${button("copyBrief", "Copy instructions for my agent")}<a href="${brief(t)}" target="_blank" rel="noopener">View JSON ↗</a></div>` : ""}</details>
  ${
-   p.mine
+   manages
      ? t.applications
          .map(
            (
@@ -143,7 +145,7 @@ export function boardUI({
  }
  ${own && t.status !== "accepted" ? `<p>Your application · ${e(own.state)}</p>` : ""}
  <div class="workRow">${available ? (signed ? (direct ? button("start", "Start building", "", "primary") : button("apply", "I’d like to help", "", "primary")) : '<a href="/signin" class="joinLogin">Sign in to help →</a>') : ""}
- ${canBuild && (canSubmit || p.mine) ? button("package", "Build with my agent") : ""}</div>
+ ${canBuild && (canSubmit || manages) ? button("package", "Build with my agent") : ""}</div>
  ${versions
    .slice()
    .reverse()
@@ -151,30 +153,30 @@ export function boardUI({
      (
        v,
        n,
-     ) => `<div class="workNote"><b>Submission ${versions.length - n}</b> ${p.mine ? `<a href="/p/${p.id}/reviews/${v.version}">Open private review →</a>` : ""}<p>${e(v.summary)}</p>
+     ) => `<div class="workNote"><b>Submission ${versions.length - n}</b> ${manages ? `<a href="/p/${p.id}/reviews/${v.version}">Open private review →</a>` : ""}<p>${e(v.summary)}</p>
  <div class="workRow">${link(p.url, "Current app")}${v.preview ? link(v.preview, "Try preview") : ""}${v.pullRequest ? link(v.pullRequest, "Pull request") : ""}</div>
  ${
    v.change
      ? `<div class="changeReview"><b>${v.change.files.length} files · +${v.change.added} / −${v.change.removed}</b>
  <details><summary>Files and tests</summary><p>${v.change.files.map(e).join("<br>")}</p><p>Tests reported by contributor · ${e(v.change.tests)}</p><p>Dependencies · ${e(v.change.dependencies || "Not specified")}</p><small>Based on ${e(v.change.revision.slice(0, 10))}</small></details>
- <div class="workRow">${button("patch", "Download changes", v.version)}${p.mine ? button("agentReview", "Review with my agent", v.version, "primary") : ""}</div></div>`
+ <div class="workRow">${button("patch", "Download changes", v.version)}${manages ? button("agentReview", "Review with my agent", v.version, "primary") : ""}</div></div>`
      : ""
  }
  <aside>Inspect changes before running them. External links supplied by users. Use sample data and avoid entering credentials.</aside>
- ${v.review ? `<b>${labels[v.review.decision]}</b><p>${e(v.review.note)}</p>` : p.mine ? `<div class="workRow">${button("accepted", "Accept contribution", v.version, "primary")}${button("changes", "Request changes", v.version)}${button("declined", "Decline contribution", v.version)}</div>` : ""}</div>`,
+ ${v.review ? `<b>${labels[v.review.decision]}</b><p>${e(v.review.note)}</p>` : manages ? `<div class="workRow">${button("accepted", "Accept contribution", v.version, "primary")}${button("changes", "Request changes", v.version)}${button("declined", "Decline contribution", v.version)}</div>` : ""}</div>`,
    )
    .join("")}
  <div class="workRow">${canSubmit ? button("submit", versions.length ? "Submit revision" : "Submit contribution", "", "primary") : ""}
  ${own?.state === "pending" || (own?.state === "approved" && t.status === "working") ? button("withdraw", "Withdraw") : ""}
- ${p.mine && ["working", "changes", "open"].includes(t.status) ? button("close", "Close opportunity") : ""}</div></section>`;
+ ${manages && ["working", "changes", "open"].includes(t.status) ? button("close", "Close opportunity") : ""}</div></section>`;
   }
   function creatorBoard() {
     const settingsOpen = box.querySelector(".boardSettings")?.open;
     const waiting = board.tasks.filter(
-      (t) => t.status === "review" && t.versions?.length,
+      (t) => !t.ownSubmission && t.status === "review" && t.versions?.length,
     );
     const applicants = board.tasks.filter((t) =>
-      t.applications.some((a) => a.state === "pending"),
+      t.applications.some((a) => a.state === "pending" && a.handle !== handle),
     );
     const rest = board.tasks.filter(
       (t) => !waiting.includes(t) && !applicants.includes(t),
@@ -243,8 +245,9 @@ export function boardUI({
         .filter((t) => t.status === "open" && !t.proposed)
         .map((t) => t.title),
     };
-    if (p.mine) {
+    if (p.mine || p.maintaining) {
       box.innerHTML = creatorBoard();
+      if (p.maintaining) box.querySelector(".boardSettings")?.remove();
       return;
     }
     box.innerHTML = `<div class="workRow"><h2>${i("users")} Collaboration</h2>${button("refresh", "Refresh")}</div>
@@ -277,7 +280,16 @@ export function boardUI({
     b.disabled = true;
     try {
       if (op === "connect") {
-        dialog("Agent access", connectionCard(e, handle, p.id, connected));
+        dialog(
+          "Agent access",
+          connectionCard(
+            e,
+            handle,
+            p.id,
+            connected && !p.maintaining,
+            p.maintaining,
+          ),
+        );
         bindConnect(modal);
         return;
       }
@@ -375,7 +387,7 @@ export function boardUI({
         submit = title;
       if (op === "propose") {
         fields =
-          "<aside>The creator can review your idea. If accepted, your proposal and profile will be public. Leave out personal data and secrets.</aside>" +
+          "<aside>The creator and maintainers can review your idea. If accepted, your proposal and profile will be public. Leave out personal data and secrets.</aside>" +
           field("title", "What would you improve?", 90, "text") +
           field("objective", "Describe your idea", 1000) +
           field("criteria", "How will you test it?", 1000);
@@ -391,14 +403,14 @@ export function boardUI({
       } else if (op === "apply") {
         fields =
           field("message", "How would you help?", 600) +
-          "<aside>Only the creator and their authorized agents can see your application. If accepted, your contribution and role will appear on your profile.</aside>";
+          "<aside>Only the creator, maintainers and their authorized agents can see your application. If accepted, your contribution and role will appear on your profile.</aside>";
         submit = "Send application";
       } else if (op === "submit") {
         const patchable =
           t.base && board.base?.repository === t.base.repository;
         fields =
           (patchable
-            ? `<aside>Attach the complete change file from your agent or share a working preview. Only you, the creator and authorized agents can see it. Remove secrets and personal data.</aside>
+            ? `<aside>Attach the complete change file from your agent or share a working preview. Only you, the creator, maintainers and authorized agents can see it. Remove secrets and personal data.</aside>
           <label>Change file (.patch or .diff, up to 256 KB)<input type="file" accept=".patch,.diff" id="patchFile"></label>
           ${field("tests", "Tests run and results (required for files)", 1200, "textarea", true)}
           ${field("dependencies", "Dependency changes (optional)", 600, "text", true)}`

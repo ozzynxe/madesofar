@@ -34,6 +34,13 @@ export function agents({
   db.exec(`CREATE TABLE IF NOT EXISTS agentKeys(
  id TEXT PRIMARY KEY,owner TEXT NOT NULL,label TEXT,hash TEXT UNIQUE,permissions TEXT,remaining INTEGER CHECK(remaining>=0),expires INTEGER);
  CREATE TABLE IF NOT EXISTS receipts(keyId TEXT,ref TEXT,signature TEXT,response TEXT,PRIMARY KEY(keyId,ref));`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS expireTeamKey AFTER DELETE ON maintainers BEGIN
+ DELETE FROM agentKeys WHERE id IN (SELECT keyId FROM teamKeys WHERE grantId=old.grantId);
+ END;
+ CREATE TRIGGER IF NOT EXISTS deleteKeyScope AFTER DELETE ON agentKeys BEGIN
+ DELETE FROM teamKeys WHERE keyId=old.id;
+ DELETE FROM receipts WHERE keyId=old.id;
+ END;`);
   // Pairing grants no access until the creator confirms the code in their
   // signed-in browser. Only the requesting client can redeem the grant.
   const pending = new Map();
@@ -72,7 +79,13 @@ export function agents({
       const id = randomUUID(),
         ticket = randomBytes(32).toString("base64url"),
         code = String(randomInt(10000000, 100000000));
+      const grant =
+        typeof body.project === "string" &&
+        social.team.membership(body.project, account.owner);
+      if (body.project !== undefined && !grant)
+        return send({ error: "Choose a project you maintain." }, 403);
       pending.set(id, {
+        grant,
         owner: account.owner,
         label: body.label.trim(),
         hash: digest(ticket),
@@ -99,6 +112,7 @@ export function agents({
       return manage({
         owner: r.owner,
         body: { label: r.label, permissions: r.permissions },
+        grant: r.grant,
         send,
       });
     }
@@ -110,7 +124,16 @@ export function agents({
     if (r.permissions)
       return send({ error: "Already approved. Return to your agent." }, 409);
     if (action === "viewAgent")
-      return send({ label: r.label, expires: r.expires });
+      return send({
+        label: r.label,
+        expires: r.expires,
+        project: r.grant
+          ? sql(
+              "SELECT id,json_extract(data,'$.title') title FROM projects WHERE id=?",
+              r.grant.id,
+            )[0]
+          : undefined,
+      });
     if (body.mode === "cancel") {
       pending.delete(id);
       return send({ cancelled: true });
@@ -126,7 +149,7 @@ export function agents({
     if (body.mode === "manage") r.permissions.push("collaboration:manage");
     return send({ approved: true });
   }
-  function manage({ owner, body, send }) {
+  function manage({ owner, body, send, grant }) {
     if (!owner) return send({ error: "Sign in." }, 401);
     const keys = sql(
       "SELECT id,label,permissions,remaining,expires FROM agentKeys WHERE owner=? AND expires>? ORDER BY rowid DESC",
@@ -137,6 +160,7 @@ export function agents({
       return send({
         keys: keys.map((k) => ({
           ...k,
+          project: sql("SELECT id FROM teamKeys WHERE keyId=?", k.id)[0]?.id,
           permissions: JSON.parse(k.permissions),
         })),
       });
@@ -174,6 +198,11 @@ export function agents({
         },
         400,
       );
+    if (
+      grant &&
+      social.team.membership(grant.id, owner)?.grantId !== grant.grantId
+    )
+      return send({ error: "Maintainer access expired." }, 403);
     const secret = "vr_" + randomBytes(32).toString("base64url"),
       id = randomUUID(),
       expires = Date.now() + 90 * 86400000;
@@ -190,6 +219,8 @@ export function agents({
         budget,
         expires,
       );
+      if (grant)
+        run("INSERT INTO teamKeys VALUES(?,?,?)", id, grant.id, grant.grantId);
     });
     return send({ id, secret, expires }, 201);
   }
@@ -235,16 +266,42 @@ export function agents({
     if (!key) return send({ error: "Invalid or expired key." }, 401);
     const { owner } = key,
       permissions = JSON.parse(key.permissions);
+    const scopeRow = sql("SELECT * FROM teamKeys WHERE keyId=?", key.id)[0];
+    if (
+      scopeRow &&
+      social.team.membership(scopeRow.id, owner)?.grantId !== scopeRow.grantId
+    )
+      return send({}, 403);
+    const bound = scopeRow?.id;
+    if (
+      bound &&
+      ![
+        "/api/v1/collaboration",
+        "/api/v1/reviews",
+        "/api/v1/projects/" + bound + "/collaboration",
+      ].includes(path)
+    )
+      return send(
+        { error: "This agent is limited to one project’s collaboration." },
+        403,
+      );
     if (!social.access.allowed(owner, "agents")) return send({}, 403);
     social.access.track("agentCalls", owner);
     if (path === "/api/v1/collaboration" && method === "GET") {
       if (!permissions.includes("collaboration:read"))
         return send({ error: "Requires collaboration:read" }, 403);
-      const projects = sql(
-        "SELECT id,json_extract(data,'$.title') title FROM projects WHERE owner=? AND json_extract(data,'$.visibility')='public' ORDER BY rowid DESC",
-        owner,
+      const projects = (
+        bound
+          ? sql(
+              "SELECT id,json_extract(data,'$.title') title FROM projects WHERE id=?",
+              bound,
+            )
+          : sql(
+              "SELECT id,json_extract(data,'$.title') title FROM projects WHERE owner=? AND json_extract(data,'$.visibility')='public' ORDER BY rowid DESC",
+              owner,
+            )
       ).flatMap(({ id, title }) => {
-        const board = boards.view(id, owner);
+        const board = boards.view(id, owner, null, !!bound);
         if (!board) return [];
         const attention = board.tasks.flatMap((t) => {
           const requests = t.applications
@@ -282,7 +339,9 @@ export function agents({
       if (!permissions.includes("collaboration:read"))
         return send({ error: "Requires collaboration:read" }, 403);
       return send({
-        reviews: reviews.inbox(owner, url.searchParams.get("project")),
+        reviews: bound
+          ? reviews.delegated(owner, bound, null)
+          : reviews.inbox(owner, url.searchParams.get("project")),
       });
     }
     if (path === "/api/v1/snapshots" && method === "POST") {
@@ -341,8 +400,8 @@ export function agents({
       return send({ error: "Requires " + scope }, 403);
     if (collab && method === "GET") {
       const data = url.searchParams.has("version")
-        ? boards.download(id, owner, url.searchParams.get("version"))
-        : boards.view(id, owner);
+        ? boards.download(id, owner, url.searchParams.get("version"), !!bound)
+        : boards.view(id, owner, null, !!bound);
       return data ? send(data) : missing();
     }
     const row =
@@ -416,7 +475,9 @@ export function agents({
       return send(result, id ? 200 : 201);
     }
     if (resource === "collaboration")
-      return commit(() => boards.mutate(id, owner, body));
+      return commit(() =>
+        boards.mutate(id, owner, body, false, !!bound, key.label),
+      );
     const project = row
       ? JSON.parse(row.data)
       : {

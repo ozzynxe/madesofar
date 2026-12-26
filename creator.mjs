@@ -42,16 +42,17 @@ export function creatorTools({
       id,
     );
   }
-  function stats(id) {
+  function stats(id, member) {
     const traffic = sql(
       "SELECT coalesce(sum(visits),0) visits,coalesce(sum(opens),0) opens FROM projectTraffic WHERE id=? AND day>=?",
       id,
       day() - 29,
     )[0];
     const counts = sql(
-      `SELECT count(*) total,count(CASE WHEN isReport THEN 1 END) reportCount,count(CASE WHEN json_extract(data,'$.addressed') THEN 1 END) addressed FROM (SELECT data,0 isReport FROM comments WHERE id=? UNION ALL SELECT data,1 isReport FROM reports WHERE id=?)`,
+      `SELECT count(*) total,count(CASE WHEN isReport THEN 1 END) reportCount,count(CASE WHEN json_extract(data,'$.addressed') THEN 1 END) addressed FROM (SELECT data,0 isReport FROM comments WHERE id=? UNION ALL SELECT data,1 isReport FROM reports WHERE id=? AND ?)`,
       id,
       id,
+      +(!member || member.reports),
     )[0];
     return {
       ...traffic,
@@ -64,10 +65,11 @@ export function creatorTools({
     const p = JSON.parse(row.data);
     if (p.sample) return send({}, 403);
     if (action === "projectHistory") return send(history(id));
-    if (row.owner !== owner)
+    const member = social.team?.membership(id, owner);
+    if (row.owner !== owner && !member)
       return send({ error: "Only the creator can do that." }, 403);
     if (action === "dashboard") {
-      if (body.statsOnly === true) return send({ stats: stats(id) });
+      if (body.statsOnly === true) return send({ stats: stats(id, member) });
       const comments = sql(
         "SELECT data FROM comments WHERE id=? ORDER BY rowid DESC",
         id,
@@ -75,24 +77,28 @@ export function creatorTools({
         const item = JSON.parse(c.data);
         return { ...item, impact: impact?.detail(id, item.reference) };
       });
-      const reports = sql(
-        "SELECT report,data FROM reports WHERE id=? ORDER BY rowid DESC",
-        id,
-      ).map((r) => {
-        const { outcome, notes, addressed, task } = JSON.parse(r.data);
-        return {
-          reference: r.report,
-          impact: impact?.detail(id, r.report),
-          outcome,
-          notes: notes.map((n) => ({ kind: n.kind, text: n.text })),
-          addressed,
-          task,
-        };
-      });
-      return send({ stats: stats(id), comments, reports });
+      const reports =
+        member && !member.reports
+          ? []
+          : sql(
+              "SELECT report,data FROM reports WHERE id=? ORDER BY rowid DESC",
+              id,
+            ).map((r) => {
+              const { outcome, notes, addressed, task } = JSON.parse(r.data);
+              return {
+                reference: r.report,
+                impact: impact?.detail(id, r.report),
+                outcome,
+                notes: notes.map((n) => ({ kind: n.kind, text: n.text })),
+                addressed,
+                task,
+              };
+            });
+      return send({ stats: stats(id, member), comments, reports });
     }
     if (action === "projectUpdate") {
       const entry = field("entry", 36);
+      if (member && entry) return send({}, 403);
       const message = body.remove === true ? "" : field("message", 800, true);
       if (!entry && !message) throw Error();
       const changed = social.atomic(() => {
@@ -110,6 +116,7 @@ export function creatorTools({
             entry,
           ).changes;
         }
+        social.team?.record(id, owner, "Published project update");
         const now = Date.now();
         run(
           "INSERT INTO projectUpdates VALUES(?,?,?,?)",
@@ -138,12 +145,23 @@ export function creatorTools({
         return true;
       });
       if (!changed) return send({ error: "Update not found." }, 404);
-      return send({ history: history(id), stats: stats(id) });
+      return send({ history: history(id), stats: stats(id, member) });
     }
     if (action === "feedbackState") {
       const ref = field("reference", 36, true);
       const comment = body.kind === "comment";
       if (!comment && body.kind !== "report") throw Error();
+      if (
+        member &&
+        ((!comment && !member.reports) ||
+          sql(
+            "SELECT 1 FROM impact WHERE id=? AND ref=? AND tester=?",
+            id,
+            ref,
+            owner,
+          ).length)
+      )
+        return send({}, 403);
       const item = comment
         ? sql(
             "SELECT rowid,data,owner FROM comments WHERE id=? AND json_extract(data,'$.reference')=?",
@@ -162,6 +180,16 @@ export function creatorTools({
         return send({ error: "Reports stay private." }, 400);
       if (!thank && typeof body.addressed !== "boolean") throw Error();
       social.atomic(() => {
+        social.team?.record(
+          id,
+          owner,
+          thank
+            ? "Thanked contributor"
+            : body.addressed
+              ? "Addressed feedback"
+              : "Reopened feedback",
+          comment ? "Public comment" : "Private report",
+        );
         if (thank) {
           if (!data.thanked) {
             data.thanked = true;
@@ -195,7 +223,7 @@ export function creatorTools({
       return send({
         addressed: !!data.addressed,
         thanked: !!data.thanked,
-        stats: stats(id),
+        stats: stats(id, member),
       });
     }
     throw Error();

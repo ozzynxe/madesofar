@@ -10,8 +10,20 @@ Never give a site's content access to your key. Do not send secrets in chat.
 
 For a creator asking to connect, use the public @handle they give you. This
 flow covers collaboration across their projects. Never ask for a password,
-API key or browser cookie. Only the creator confirms access in their browser.
+API key or browser cookie. Only the account holder confirms access in their browser.
 Do not enter the code or approve the request for them.
+
+For a **maintainer**, use a separate connection for each project. Replace
+`HANDLE` with `HANDLE:PROJECT_ID` in every command below. For instance, use
+`node connect.mjs start HANDLE:PROJECT_ID "My coding agent"` and
+`node connect.mjs inbox HANDLE:PROJECT_ID`. Keep the separate project argument
+on board, change and manage. When using the API directly include the project ID
+in the `project` field of startAgent. Check the exact project ID on the approval
+screen. Never fall back to broader access. This connection covers collaboration
+only, including private applications and submission files. Management allows
+posting and closing tasks, deciding applications and reviewing others’ work.
+It cannot change settings, read tester reports, grant roles, deploy or publish
+source. Leaving the team or losing access disconnects this key.
 
 On macOS or Linux with Node 22+, retrieve https://madesofar.com/connect.mjs
 without redirects into a private directory outside the project. Inspect it
@@ -40,7 +52,7 @@ exact version. Pass JSON {"version":"VERSION"} via standard input to
 `node connect.mjs change HANDLE PROJECT_ID` for a patch. For a preview use
 the matching board entry. Do not silently substitute a later version.
 
-Only on explicit creator instructions, with collaboration:manage, pass one
+Only on the account holder’s explicit instructions, with collaboration:manage, pass one
 JSON operation via standard input to `node connect.mjs manage HANDLE PROJECT_ID`.
 Use the creator operations below, including task and version IDs where required.
 For example {"op":"review","task":"TASK","version":"VERSION","decision":"changes","note":"Please check the narrow layout."}

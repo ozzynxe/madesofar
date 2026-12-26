@@ -139,7 +139,7 @@ export function testing(project, { post, e, i, openDemo, signed }) {
  <div class="attachment"></div>
  <label>How did it go?<select name="outcome" required><option value="">Select an outcome</option><option>Completed</option><option>Got stuck</option><option>Stopped early</option></select></label>
  <input name="name" maxlength="40" aria-label="Tester name" placeholder="Name (optional)">
- <div class="hint">The creator can read this report and grant agents access to your notes, outcome and timing. Names and screenshots stay out of the agent API. Remove sensitive details first. Follow-ups are linked to your account or this browser.</div>
+ <div class="hint">The creator and maintainers with report access can read this report. The creator can grant agents access to your notes, outcome and timing. Names and screenshots stay out of the agent API. Remove sensitive details first. Follow-ups are linked to your account or this browser.</div>
  ${project.mission?.benefit && !requested && !mine ? (signed ? `<label class="exchangeCheck"><input type="checkbox" name="benefit"> Request the creator’s offer · ${e(project.mission.benefit)}</label>` : "<aside>Sign in before submitting to request the creator benefit.</aside>") : ""}
  ${eligible ? '<label class="exchangeCheck"><input type="checkbox" name="exchange" checked> Enter the exchange. If a slot is open, your rating counts toward your public stats.</label>' : ""}
  <div class="warning" role="status"></div><button class="primary submitTest">Send private report</button>`;

@@ -11,6 +11,7 @@ const scrub = (s) =>
   );
 
 export function reviewTools({
+  team,
   db,
   sql,
   run,
@@ -41,7 +42,7 @@ export function reviewTools({
       id,
       id,
     );
-  function inbox(owner, id = null, version = null) {
+  function inbox(owner, id = null, version = null, exclude = null) {
     if (!owner) return [];
     return sql(
       `SELECT p.id,json_extract(p.data,'$.title') project,t.value task,v.value entry,j.result assessment,m.result delivery FROM projects p JOIN boards b ON b.id=p.id,
@@ -50,12 +51,15 @@ export function reviewTools({
  LEFT JOIN reviewJobs m ON m.version=json_extract(v.value,'$.version') AND m.owner=p.owner AND m.kind='email'
  WHERE p.owner=? AND (? IS NULL OR p.id=?) AND json_extract(p.data,'$.visibility')='public'
  AND ((? IS NULL AND json_extract(t.value,'$.status')='review' AND v.key=json_array_length(t.value,'$.versions')-1) OR json_extract(v.value,'$.version')=?)
+ AND (? IS NULL OR json_extract(t.value,'$.assignee') IS NOT ?)
  ORDER BY json_extract(v.value,'$.submitted') DESC`,
       owner,
       id,
       id,
       version,
       version,
+      exclude,
+      exclude,
     ).map(({ id, project, task, entry, assessment, delivery }) => {
       const {
           task: key,
@@ -81,6 +85,13 @@ export function reviewTools({
         url: origin + "/p/" + id + "/reviews/" + v.version,
       };
     });
+  }
+  function delegated(owner, id, version) {
+    return (team?.list(owner) || [])
+      .filter((m) => !id || id === m.id)
+      .flatMap((m) =>
+        inbox(m.creator, m.id, version, owner).map(({ delivery, ...v }) => v),
+      );
   }
   function queue(id, owner, version) {
     const r = projects(owner, id)[0];
@@ -118,10 +129,18 @@ export function reviewTools({
     client,
   ) {
     const settings = projects(owner, id);
-    if (id && !settings.length)
+    if (id && !settings.length && (op || !team?.membership(id, owner)))
       fail("Open this link with the account that owns this project.", 403);
     if (!op)
-      return { settings, hasMail, hasAI, reviews: inbox(owner, id, version) };
+      return {
+        settings,
+        hasMail,
+        hasAI,
+        reviews: [
+          ...inbox(owner, id, version),
+          ...delegated(owner, id, version),
+        ],
+      };
     if (typeof id !== "string" || !id || !settings.length)
       fail("Choose a project.");
     const key = JSON.stringify([owner, id, client]);
@@ -238,5 +257,5 @@ export function reviewTools({
     run("DELETE FROM reviewPrefs WHERE id=?", id);
     run("DELETE FROM reviewJobs WHERE id=?", id);
   }
-  return { inbox, queue, browser, tick, remove, configure };
+  return { inbox, delegated, queue, browser, tick, remove, configure };
 }

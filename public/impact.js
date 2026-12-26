@@ -20,7 +20,7 @@ export function editMission(p, { open, api, status, e, signed }) {
    signed
      ? `<label>Optional benefit for each tester<input class="offerText" maxlength="220" value="${e(m?.benefit || "")}" placeholder="One month of early access"></label>
  <aside>You deliver this privately to each signed-in tester who requests it with a report, once per account for this project. Any outcome qualifies. Editing or ending the mission keeps existing promises.</aside>`
-     : "<aside>Sign in to offer tester benefits.</aside>"
+     : "<aside>Only signed-in creators can offer tester benefits.</aside>"
  }
  <div class="studioActions"><button class="primary saveMission">Save mission</button>${m ? '<button class="endMission">End mission</button>' : ""}</div>`,
   );
@@ -56,7 +56,7 @@ export function reviewActions(item, p, e, n) {
  ${r.verdict === "blocked" ? "<b>Still stuck · reopened by tester</b>" : r.verdict === "fixed" ? "<b>✓ Tester confirmed the fix</b>" : item.addressed ? "<b>Retest requested</b>" : ""}
  ${r.change ? `<p>${e(r.change)}</p>` : ""}
  ${!item.addressed ? '<label>What changed? (optional, sent privately when you mark addressed)<input maxlength="300" class="changeText" placeholder="Tell the tester what to try again"></label>' : ""}
- ${r.benefit ? `<p>Benefit requested · ${e(r.benefit)}</p>${r.received ? "✓ Receipt confirmed" : r.delivery ? "Sent · awaiting confirmation" : `<button class="soft fulfill" data-item="${n}">Send benefit</button>`}` : ""}
+ ${r.benefit && p.mine ? `<p>Benefit requested · ${e(r.benefit)}</p>${r.received ? "✓ Receipt confirmed" : r.delivery ? "Sent · awaiting confirmation" : `<button class="soft fulfill" data-item="${n}">Send benefit</button>`}` : ""}
  ${r.task ? `<a href="/p/${p.id}?task=${r.task}#collaboration">View opportunity →</a>` : p.collaboration?.enabled ? `<button class="soft inviteFix" data-item="${n}">Invite tester to build</button>` : ""}
  </div>`;
 }

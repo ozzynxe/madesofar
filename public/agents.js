@@ -50,8 +50,8 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
           .map(
             (
               k,
-            ) => `<section class="keyRow"><div><b>${e(k.label)}</b><aside>Expires ${e(new Date(k.expires).toLocaleDateString())} ${k.permissions.includes("tests:request") ? " · " + k.remaining + " credits left on key" : ""}</aside>
- ${k.permissions.map((p) => `<small>${e(permissions[p] || p)}</small>`).join(" ")}</div><button class="soft" aria-label="Revoke ${e(k.label)}" data-key="${k.id}">Revoke</button></section>`,
+            ) => `<section class="keyRow"><div><b>${e(k.label)}</b><aside>${k.project ? "Maintainer · " + e(k.project) + " · " : ""}Expires ${e(new Date(k.expires).toLocaleDateString())} ${k.permissions.includes("tests:request") ? " · " + k.remaining + " credits left on key" : ""}</aside>
+ ${k.permissions.map((p) => `<small>${e(k.project && p === "collaboration:manage" ? "Manage tasks and review other contributors’ work" : permissions[p] || p)}</small>`).join(" ")}</div><button class="soft" aria-label="Revoke ${e(k.label)}" data-key="${k.id}">Revoke</button></section>`,
           )
           .join("") || "<aside>No agents connected</aside>";
     } catch (err) {

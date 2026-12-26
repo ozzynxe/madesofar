@@ -18,6 +18,14 @@ export async function connect(
   { home = homedir(), request = fetch, input = process.stdin } = {},
 ) {
   handle = handle?.replace(/^@/, "").toLowerCase();
+  const identity = handle;
+  const [name, project, ...extra] = (identity || "").split(":");
+  if (
+    extra.length ||
+    (project !== undefined && !/^[a-f0-9-]{36}$/.test(project))
+  )
+    throw Error("Use HANDLE or HANDLE:PROJECT_ID.");
+  handle = name;
   if (!handle || !/^[-a-z0-9_.]{1,70}$/.test(handle) || handle.startsWith("."))
     throw Error("Use a Made So Far handle.");
   const dir = join(home, ".madesofar");
@@ -32,7 +40,10 @@ export async function connect(
     throw Error(
       "Use a private Mac or Linux home directory with owner-only access to ~/.madesofar.",
     );
-  const path = join(dir, handle + ".json"),
+  const path = join(
+      dir,
+      project ? handle + ":" + project + ".json" : handle + ".json",
+    ),
     pending = path + ".pending";
   const save = (file, data) => {
     const tmp = join(dir, randomUUID());
@@ -71,6 +82,7 @@ export async function connect(
   if (cmd === "start") {
     const { id, ticket, url, code } = await call("/api", {
       action: "startAgent",
+      project,
       handle,
       label: arg || "My coding agent",
     });
@@ -80,7 +92,7 @@ export async function connect(
   if (cmd === "wait") {
     for (let i = 0; i < 120; i++) {
       try {
-        return await connect(["finish", handle], { home, request });
+        return await connect(["finish", identity], { home, request });
       } catch (err) {
         if (err.status !== 409 || !err.message.startsWith("Waiting")) throw err;
       }
@@ -102,6 +114,8 @@ export async function connect(
   if (cmd === "inbox") return call(api + "collaboration", null, key.secret);
   if (cmd === "reviews") return call(api + "reviews", null, key.secret);
   if (!/^[a-f0-9-]{36}$/.test(arg)) throw Error("Provide a project ID.");
+  if (project && project !== arg)
+    throw Error("Wrong project for this connection.");
   const board = api + "projects/" + arg + "/collaboration";
   if (cmd === "board") return call(board, null, key.secret);
   if (cmd === "change" || cmd === "manage") {

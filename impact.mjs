@@ -122,7 +122,8 @@ export function impactTools({ db, sql, run, social, boards }) {
     if (!project || JSON.parse(project.data).sample)
       fail("Project unavailable.", 404);
     const p = JSON.parse(project.data),
-      mine = project.owner === owner;
+      mine = project.owner === owner,
+      member = social.team?.membership(id, owner);
     const tell = (text) =>
       social.notify(
         project.owner,
@@ -133,7 +134,14 @@ export function impactTools({ db, sql, run, social, boards }) {
         ref,
       );
     if (action === "setMission") {
-      if (!mine) fail("Creator access required.", 403);
+      if (!mine && !member) fail("Creator access required.", 403);
+      if (member && (body.benefit || mission(id, owner)?.benefit))
+        fail("Only the creator can change a mission with a benefit.", 403);
+      social.team?.record(
+        id,
+        owner,
+        body.remove === true ? "Ended test mission" : "Saved test mission",
+      );
       if (body.remove === true) {
         run("delete from missions where id=?", id);
         return {};
@@ -175,7 +183,13 @@ export function impactTools({ db, sql, run, social, boards }) {
         null,
         ref,
       );
-    if (mine) {
+    if (
+      mine ||
+      (member &&
+        action === "inviteTester" &&
+        r.tester !== owner &&
+        (r.kind === "comment" || member.reports))
+    ) {
       if (action === "deliverBenefit" && r.benefit && !r.delivery) {
         run(
           "update impact set delivery=? where ref=?",

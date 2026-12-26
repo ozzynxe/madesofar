@@ -186,11 +186,13 @@ export function collaboration({
       contributor: status === "accepted" ? handle(t.assignee) : undefined,
     };
   }
-  function view(id, viewer, task) {
+  function view(id, viewer, task, delegate = true) {
     const p = project(id);
     if (!p) return;
     const board = read(id),
-      mine = p.owner === viewer;
+      mine =
+        p.owner === viewer ||
+        !!(delegate && social.team?.membership(id, viewer));
     const tasks = board.tasks.flatMap((t) => {
       if (task && t.task !== task) return [];
       if (
@@ -211,6 +213,7 @@ export function collaboration({
       )
         return [];
       const data = brief(t);
+      if (mine && viewer === t.assignee) data.ownSubmission = true;
       data.proposed = !!t.proposed;
       data.approvalRequired =
         !instant(board, p) || t.applications.some((a) => a.state === "pending");
@@ -260,7 +263,14 @@ export function collaboration({
       tasks,
     };
   }
-  function mutate(id, actor, body, combined = false) {
+  function mutate(
+    id,
+    actor,
+    body,
+    combined = false,
+    delegate = true,
+    agentLabel = "",
+  ) {
     const fail = (message, status = 400) => {
       throw Object.assign(Error(message), { collaborationError: status });
     };
@@ -282,7 +292,14 @@ export function collaboration({
       if (!ok) fail("This opportunity has changed. Refresh the board.", 409);
     };
     const deny = () => fail("You do not have permission for this action.", 403);
-    const notify = (recipient, text, version) =>
+    const notify = (recipient, text, version) => {
+      if (recipient === p.owner)
+        social.team?.alert(
+          id,
+          actor,
+          "Collaboration · " + text + " · " + p.title,
+          version,
+        );
       social.notify(
         recipient,
         id,
@@ -290,7 +307,24 @@ export function collaboration({
         actor,
         version,
       );
+    };
     const finish = (extra = {}) => {
+      if (!contributor) {
+        const target = board.tasks.find(
+          (x) => x.task === (extra.task || body.task),
+        );
+        const subject = target?.title || "";
+        const labels = {
+          review: "Review · " + body.decision,
+          approve: "Approved application",
+          decline: "Declined application",
+          close: "Closed opportunity",
+          create: "Posted opportunity",
+          settings: "Changed collaboration settings",
+          starters: "Updated starter ideas",
+        };
+        social.team?.record(id, actor, labels[op], subject, agentLabel);
+      }
       const json = JSON.stringify(board);
       if (Buffer.byteLength(json) > 1500000) fail("This board is full.", 409);
       run(
@@ -332,7 +366,15 @@ export function collaboration({
       "start",
       "propose",
     ].includes(op);
-    if ((mine && contributor) || (!mine && !contributor)) deny();
+    const manager = delegate && social.team?.membership(id, actor);
+    if (
+      (mine && contributor) ||
+      (!mine &&
+        !contributor &&
+        (!manager ||
+          !["create", "approve", "decline", "close", "review"].includes(op)))
+    )
+      deny();
     if (op === "starters") {
       if (
         !Array.isArray(body.starters) ||
@@ -508,6 +550,7 @@ export function collaboration({
       requireState(
         ["proposed", "open"].includes(t.status) && a?.state === "pending",
       );
+      if (a.owner === actor || own?.state === "pending") deny();
       if (t.proposed && op === "decline") t.status = "declined";
       a.state = op === "approve" ? "approved" : "declined";
       if (op === "approve") {
@@ -518,6 +561,7 @@ export function collaboration({
       }
       tell(a.owner, "Application " + a.state);
     } else if (op === "close") {
+      if (t.assignee === actor || own?.state === "pending") deny();
       requireState(["open", "working", "changes"].includes(t.status));
       clearPending();
       t.status = "closed";
@@ -574,6 +618,7 @@ export function collaboration({
       notify(p.owner, "Contribution ready for review · " + t.title, version);
       return finish({ version });
     } else if (op === "review") {
+      if (t.assignee === actor) deny();
       const v = t.versions.at(-1),
         decision = body.decision;
       requireState(t.status === "review" && v?.version === body.version);
@@ -613,9 +658,9 @@ export function collaboration({
       nextPage: rows.length > 50 ? page + 1 : null,
     };
   }
-  function download(id, viewer, version) {
+  function download(id, viewer, version, delegate = true) {
     if (!viewer || !version) return;
-    const board = view(id, viewer);
+    const board = view(id, viewer, null, delegate);
     const task = board?.tasks.find((t) =>
       t.versions?.some((v) => v.version === version && v.change),
     );

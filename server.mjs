@@ -1,3 +1,4 @@
+import { teams } from "./team.mjs";
 import { handoff } from "./handoff.mjs";
 import { referrals } from "./referrals.mjs";
 import { invitationTrial, pilot } from "./invitations.mjs";
@@ -80,6 +81,8 @@ const run = (q, ...a) => db.prepare(q).run(...a);
 const trial = invitationTrial(db);
 const buttons = referrals(db);
 const social = community(db, sql, run);
+const team = teams({ db, sql, run, social });
+social.team = team;
 const ownershipTools = ownership({
   db,
   sql,
@@ -178,6 +181,7 @@ async function summary({ id, owner, client, send, structured = false }) {
 }
 
 const reviews = reviewTools({
+  team,
   db,
   sql,
   run,
@@ -542,7 +546,7 @@ export const server = createServer(async (req, res) => {
         hasReviewAgent:
           !!session &&
           !!sql(
-            "SELECT 1 FROM agentKeys,json_each(agentKeys.permissions) p WHERE owner=? AND expires>? AND p.value='collaboration:read' LIMIT 1",
+            "SELECT 1 FROM agentKeys,json_each(agentKeys.permissions) p WHERE owner=? AND agentKeys.id NOT IN (SELECT keyId FROM teamKeys) AND expires>? AND p.value='collaboration:read' LIMIT 1",
             owner,
             Date.now(),
           ).length,
@@ -754,6 +758,9 @@ export const server = createServer(async (req, res) => {
               remixes: creation.children(id),
               slots: social.slots(id),
               mission: impact.mission(id, owner),
+              ...(creator && p.visibility === "public"
+                ? team.info(id, owner)
+                : {}),
               collaboration:
                 creator && p.visibility === "public"
                   ? boards.summary(id, owner, p)
@@ -979,6 +986,13 @@ export const server = createServer(async (req, res) => {
       return send(
         social.atomic(() => impact.handle({ body, owner, session, field })),
       );
+    }
+    if (action === "team") {
+      if (path !== "/api" || req.headers.origin !== base || !session)
+        return send({}, 403);
+      if (body.op === "invite" && limited("team:" + owner, 30, 3600000))
+        return send({ error: "Please retry later." }, 429);
+      return send(social.atomic(() => team.handle({ body, owner })));
     }
     if (action === "creatorReviews") {
       if (path !== "/api" || req.headers.origin !== base || !session?.owner)
@@ -1369,7 +1383,8 @@ export const server = createServer(async (req, res) => {
       return send({ ok: true });
     }
     if (action === "reports" || action === "evidence") {
-      if (row.owner !== owner) return send({}, 403);
+      if (row.owner !== owner && !team.membership(id, owner)?.reports)
+        return send({}, 403);
       if (action === "evidence") {
         const evidence = sql(
           "select image from reports where report=? and id=?",

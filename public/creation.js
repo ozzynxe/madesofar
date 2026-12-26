@@ -182,7 +182,7 @@ function prototypeDialog(p, { dialog, e, signed, post }, review) {
     `<p>Build a small alternative to one part of ${e(p.title)}. No source download needed.</p>
  <label>Try this with your agent<textarea readonly rows="5">${e(plan)}</textarea></label>
  <button class="soft" id="copyPrototype">Copy instructions</button>
- <aside>Send a working link for review. Only you, the creator and authorized agents can see the submission here before acceptance. Anyone with the external link may have access. Use sample data. If accepted, your title, description, test steps and credit become public.</aside>
+ <aside>Send a working link for review. Only you, the creator, maintainers and authorized agents can see the submission here before acceptance. Anyone with the external link may have access. Use sample data. If accepted, your title, description, test steps and credit become public.</aside>
  ${
    signed
      ? `<form id="prototypeForm"><label>Name your prototype<input required name="title" maxlength="90"></label>

@@ -290,7 +290,7 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
       timeline.hidden = false;
       timeline.textContent = "Project updates could not load.";
     });
-  if (!p.mine) {
+  if (!p.mine && !p.maintaining) {
     api("activity", { event: "projectVisit" }).catch(() => {});
     return;
   }
@@ -301,13 +301,15 @@ export function projectStudio(p, { post, e, i, dialog, modal, toast }) {
  <details class="deskTools"><summary>App button and results</summary> <div class="installNext"><button class="primary" data-a="configure">Add to your app →</button><details><summary>Button results · 30 days</summary><dl class="deskStats buttonStats"></dl><small>Visitors followed a button link. Starts count people who copied remix instructions. Submissions and public remixes count after a visit. Returning contributors participated on multiple UTC days. Links may be forwarded.</small></details></div>
 </details>
  <div class="studioActions"><button class="primary invite" data-a="shareProject">${i("share-2")} Share project</button><button class="soft reviewDesk">Review feedback</button><button class="soft toAgent">${i("sparkles")} Send to my agent</button><button class="soft missionEdit">${p.mission ? "Edit test mission" : "Create test mission"}</button><button class="soft addUpdate">${i("plus")} Post update</button></div>`;
+  if (p.maintaining && p.mission?.benefit)
+    host.querySelector(".missionEdit").hidden = true;
   host.querySelector(".missionEdit").onclick = () =>
     editMission(p, {
       api,
       open,
       status,
       e,
-      signed: p.ownership?.level !== "guest",
+      signed: p.mine && p.ownership?.level !== "guest",
     });
   host.querySelector(".addUpdate").onclick = () => update();
   for (const [cls, mode] of [

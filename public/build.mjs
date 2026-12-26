@@ -225,7 +225,7 @@ export function buildPage(p, { main, e, post, signed, pending = [] }) {
  <h2>What your agent tested</h2><p>${e(r.tests)}</p>${r.dependencies ? "<h2>Dependencies</h2><p>" + e(r.dependencies) + "</p>" : ""}
  ${r.preview ? `<a href="${e(r.preview)}" target="_blank" rel="noopener noreferrer">Open external preview · ${e(new URL(r.preview).hostname)} ↗</a>` : ""}
  ${r.patch ? `<details><summary>Inspect changes in ${r.files.length} file${r.files.length === 1 ? "" : "s"}</summary><p>${e(r.files.join("\n"))}</p><pre>${e(r.patch)}</pre></details>` : ""}
- <p>Check the result for sensitive data. If anything needs changing, discard this draft and start again. Sending lets @${e(p.handle)} and authorized agents review this work. If accepted, your idea, test description and contributor credit become public.</p>
+ <p>Check the result for sensitive data. If anything needs changing, discard this draft and start again. Sending lets @${e(p.handle)}, maintainers and authorized agents review this work. If accepted, your idea, test description and contributor credit become public.</p>
  <div class="workButtons"><button class="primary approveWork">${signed ? "Approve and send to @" + e(p.handle) : "Sign in to review and send"}</button><button class="discardWork">Discard and start again</button></div>`);
     discard(idea);
     recovery();

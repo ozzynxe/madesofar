@@ -1,3 +1,4 @@
+import { teamPanel, teamLine, invitationsFor } from "./team.js";
 import { missionView, impactPage } from "./impact.js";
 import {
   ownershipBadge,
@@ -146,6 +147,7 @@ function profile() {
       .filter((c) => c.handle === p.handle)
       .map((c) => ({ ...c, project: x.title, id: x.id })),
   );
+  const maintained = list.filter((x) => x.maintainers?.includes(p.handle));
   const ratings = p.rated ? Math.round((p.helpful * 100) / p.rated) + "%" : "—";
   main.innerHTML = `<div class="back">${btn("Explore", i("arrow-left") + "Explore")}${btn("copy", i("link") + "Copy profile link")}</div>
  <div class="profileHeader">${avatar(p)}<div><h1>${e(p.name)}</h1>${p.founding ? '<span class="founder">Founding member</span>' : ""}${p.photo ? `<a href="https://github.com/${e(p.handle)}" target="_blank" rel="noreferrer">@${e(p.handle)} ↗</a>` : "@" + e(p.handle)}</div>
@@ -160,6 +162,7 @@ function profile() {
  ]
    .map(([n, k]) => `<div><b>${n}</b>${k}</div>`)
    .join("")}</div>
+ ${maintained.length ? '<h2 class="sectionTitle">Maintains</h2>' + maintained.map((x) => `<a class="activity" href="/p/${x.id}">${e(x.title)} →</a>`).join("") : ""}
  ${community.recognition?.length ? '<h2 class="sectionTitle">Helped improve</h2>' + community.recognition.map((x) => `<a class="activity" href="/p/${x.id}">${e(x.title)} →</a>`).join("") : ""}
  ${contributions.length ? '<h2 class="sectionTitle">Accepted contributions (' + contributions.length + ")</h2>" + contributions.map((c) => `<a class="activity" href="/p/${c.id}#collaboration">${i("users")} ${e(c.project)} · ${e(c.title)} <span>${e(c.role)}</span></a>`).join("") : ""}
  <h2 class="sectionTitle">Public projects</h2><div class="grid">${projects.map(cardHTML).join("") || "<p>No public projects yet.</p>"}</div>
@@ -230,6 +233,10 @@ function exchange() {
   paint();
 }
 function noticeLink(n) {
+  if (n.message.startsWith("Team · "))
+    return list.some((p) => p.id === n.id && (p.mine || p.maintaining))
+      ? "/p/" + n.id + "/manage#team"
+      : "/my-projects";
   if (n.message.startsWith("Your impact · "))
     return "/impact#" + (n.feedbackRef || n.id);
   if (n.message.startsWith("Tester update · "))
@@ -462,10 +469,10 @@ function render() {
   }
   if (handle()) return profile();
   if (location.pathname === "/exchange") return exchange();
-  if (active?.mine && !active.sample) {
+  if ((active?.mine || active?.maintaining) && !active.sample) {
     if (location.pathname === "/p/" + active.id + "/manage")
       return manageProject(active);
-    if (history.state?.published === active.id && !location.hash)
+    if (active.mine && history.state?.published === active.id && !location.hash)
       return published(main, active, { e, i, session, navigate, post });
   }
   if (location.pathname.endsWith("/manage")) {
@@ -507,8 +514,9 @@ function render() {
   if (view === "My projects") {
     $("#creations").insertAdjacentHTML(
       "beforebegin",
-      '<section id="recoverGuest"></section>',
+      '<section id="teamInvites"></section><section id="recoverGuest"></section>',
     );
+    invitationsFor(list, e, post);
     recoveryPanel($("#recoverGuest"), { session, post });
   }
   if (view === "My projects" && session.login) {
@@ -578,6 +586,7 @@ function grid() {
         : view === "Saved"
           ? p.saved
           : p.mine ||
+            p.maintaining ||
             p.collaboration?.involved ||
             p.collaboration?.credits.some((c) => c.handle === session.login)) &&
       (!kind || (!p.sample && (p.kind || "Application") === kind)) &&
@@ -711,25 +720,30 @@ function manageProject(p) {
   main.innerHTML = `<section class="manageProject">
  <a href="/my-projects">← My projects</a>
  <h1>${e(p.title)}</h1>
- <div class="creatorQueue"><a href="${path}">View project →</a>${btn("edit", "Edit project", "soft")}
- ${session.login ? `<a href="/agents">${session.hasReviewAgent ? "Manage agents" : "Connect my agent"}</a>` : ""}</div>
- ${session.login ? '<div id="verifyWebsite"></div>' : keepAccess(p, session)}
+ <div class="creatorQueue"><a href="${path}">View project →</a>${p.mine ? btn("edit", "Edit project", "soft") : "<b>Maintainer</b>"}
+ ${session.login && p.mine ? `<a href="/agents">${session.hasReviewAgent ? "Manage agents" : "Connect my agent"}</a>` : ""}</div>
+ ${p.mine ? (session.login ? '<div id="verifyWebsite"></div>' : keepAccess(p, session)) : ""}
+ ${p.maintainers ? '<section id="teamPanel"></section>' : ""}
  <section id="creatorDesk" aria-label="Creator dashboard"></section>
- ${session.login && p.visibility === "public" ? `<div class="creatorQueue"><a href="${path}#collaboration">Manage collaboration →</a><a href="/reviews">Reviews &amp; alerts</a><a href="/exchange">Request testers</a></div>` : ""}
+ ${session.login && p.visibility === "public" ? `<div class="creatorQueue"><a href="${path}#collaboration">Manage collaboration →</a><a href="/reviews">Reviews &amp; alerts</a>${p.mine ? '<a href="/exchange">Request testers</a>' : ""}</div>` : ""}
  <section id="projectLog" hidden></section>
  <div id="inbox" class="reports" hidden></div>
  ${p.comments.length ? `<section class="panel"><h2 class="publicHeading">Public comments (${p.comments.length})</h2><div id="insights"></div>${p.comments.map((c) => `<section class="comment"><b>${e(c.name)}</b> · ${e(c.type)}<p>${e(c.message)}</p><span data-recognition="${e(c.reference)}">${recognition(c)}</span></section>`).join("")}</section>` : ""}
  </section>`;
   bindClaim(p);
-  if (session.login) verificationPanel($("#verifyWebsite"), p, { post, e });
+  teamPanel(p, { post, e, handle: session.login });
+  if (session.login && p.mine)
+    verificationPanel($("#verifyWebsite"), p, { post, e });
   else bindBackup(p, post);
   projectStudio(p, { post, e, i, dialog, modal, toast });
   const inbox = $("#inbox");
-  privateReports(inbox, p.id, { post, e, i });
-  $(".refreshDesk").addEventListener("click", () =>
-    privateReports(inbox, p.id, { post, e, i }),
-  );
-  if (p.comments.length) insights(p);
+  if (p.mine || p.reportAccess) {
+    privateReports(inbox, p.id, { post, e, i });
+    $(".refreshDesk").addEventListener("click", () =>
+      privateReports(inbox, p.id, { post, e, i }),
+    );
+  }
+  if (p.mine && p.comments.length) insights(p);
   const seen = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) {
       seen.disconnect();
@@ -779,6 +793,7 @@ function detail(p) {
   const hasBoard = !!(
     p.collaboration &&
     (p.mine ||
+      p.maintaining ||
       p.collaboration.enabled ||
       p.collaboration.credits.length ||
       p.collaboration.participant)
@@ -786,7 +801,8 @@ function detail(p) {
   const byCreator = `<div class="row by">${byline(p)} · ${e(p.category)}${stats(p)}</div>`;
   main.innerHTML = `<div class="back">${btn("back", i("arrow-left") + view)}${p.sample ? btn("copy", i("link") + "Copy link") : p.mine ? "" : btn("shareProject", i("share-2") + "Share project", "soft")}${p.mine ? btn("edit", "Edit project") : ""}</div>
  <section class="creationHeading"><div><h1>${e(p.title)}</h1>${byCreator}</div>${p.sample ? "<small>Interactive sample</small>" : sourceBadges(p, e)}</section>
- ${p.mine && !p.sample ? `<div class="creatorQueue"><a href="/p/${p.id}/manage">My dashboard →</a>${btn("shareProject", "Share project", "soft")}</div>` : ""}
+ ${teamLine(p, e)}
+ ${(p.mine || p.maintaining) && !p.sample ? `<div class="creatorQueue"><a href="/p/${p.id}/manage">My dashboard →</a>${btn("shareProject", "Share project", "soft")}</div>` : ""}
  <div class="details"><div><div class="soFar">${e(p.description || p.category)}</div>
  ${
    p.sample
@@ -794,7 +810,7 @@ function detail(p) {
      : `<section class="testIntro">
  <div class="testLabel">${i("pencil")} Up next</div><strong>${e(p.question || "Try the main feature. What was easy, and where did you get stuck?")}</strong>
  ${missionView(p, e)}<div class="tryMeta">${e([accessText(p), external ? "Opens in a new tab" : home ? "Uses your current session" : p.demo ? "Standalone demo" : new URL(demoUrl).hostname].filter(Boolean).join(" · "))}</div>
- <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine ? "Collaboration" : p.collaboration.enabled ? "Build with me" : "View team") + "</button>" : ""}</div><aside class="previewHint"></aside>
+ <div class="row links">${p.demo || canPreview ? btn("preview", i("play") + (p.demo ? "Try demo" : "Try it"), "primary") : ""}<a class="${p.demo || canPreview ? "external" : "primary"}" data-launch href="${e(demoUrl)}" target="_blank" rel="noopener noreferrer">Open app ${i("arrow-up-right")}</a>${btn("feedback", i("message-circle") + "Give feedback", "soft")}${hasBoard ? '<button class="soft improve">' + i("users") + (p.mine || p.maintaining ? "Collaboration" : p.collaboration.enabled ? "Build with me" : "View team") + "</button>" : ""}</div><aside class="previewHint"></aside>
  <div id="reward"></div></section>`
  }
  <div id="play"></div><div id="live"></div><div class="preview">${preview(p)}${save(p)}</div><section id="projectLog" hidden></section></div>
@@ -1490,7 +1506,11 @@ document.onclick = async (ev) => {
     if (a === "open" || a === "feedback") {
       if (!active)
         navigate(
-          "/p/" + p.id + (p.mine && a === "open" && !p.sample ? "/manage" : ""),
+          "/p/" +
+            p.id +
+            ((p.mine || p.maintaining) && a === "open" && !p.sample
+              ? "/manage"
+              : ""),
         );
       if (a === "feedback") {
         const panel = $(".feedbackPanel");

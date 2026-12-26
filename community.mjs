@@ -233,7 +233,12 @@ export function community(db, sql, run) {
       return send({ ok: true });
     }
     const row = get(id);
-    if (!row || row.owner !== owner) return send({}, 403);
+    if (
+      !row ||
+      (row.owner !== owner &&
+        !(action === "rate" && api.team?.membership(id, owner)?.reports))
+    )
+      return send({}, 403);
     const project = JSON.parse(row.data);
     if (action === "requestTests") {
       const n = body.count;
@@ -264,11 +269,13 @@ export function community(db, sql, run) {
       );
       if (
         !review ||
+        review.tester === owner ||
         review.rating ||
         !["helpful", "not helpful"].includes(rating)
       )
         return send({ error: "This report is missing or already rated." }, 409);
       atomic(() => {
+        api.team?.record(id, owner, "Rated Exchange report");
         run("UPDATE reviews SET rating=? WHERE report=?", rating, report);
         if (rating === "helpful")
           run(

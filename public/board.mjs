@@ -26,7 +26,7 @@ export function mast(view) {
   <div class="welcomeActions"><button class="primary" data-a="exploreProjects">Find apps to remix ↓</button><button class="browseBoard" data-a="publish">Share your app</button><button class="howLink" data-a="tour">How it works →</button></div>
   <small>Free during early access. No GitHub account required.</small></div>${runner}</section>`;
   return `<section class="mast"><div><h1>${view}</h1>
- <p>${view === "Saved" ? "Projects you’ve bookmarked." : "Open a project you own to see visits, review feedback and post updates."}</p></div></section>`;
+ <p>${view === "Saved" ? "Projects you’ve bookmarked." : "Open a project you own or maintain to review feedback and post updates."}</p></div></section>`;
 }
 export const mainFeeds = [
   "Trending",
@@ -67,6 +67,7 @@ export function card(p, { e, i, preview, byline, save, feedback }) {
       <div class="row"><a data-a="open" href="/p/${e(p.id)}">${e(p.title)}</a>${save(p)}</div>
       <div class="row by">${maker}<span class="kindLabel">${e(p.category)}</span></div>
       <p>${e(p.description)}</p>
+      ${p.maintaining ? "<small>Maintainer</small>" : ""}
       ${p.visibility === "unlisted" ? "<small>Unlisted</small>" : ""}
       ${canRemix ? `<button class="remixCard" data-a="makeVersion">${i("git-fork")} Make your own version <small>${e(p.source.license)}</small></button>` : ""}
       ${p.slots ? `<small>${p.slots} tester${p.slots === 1 ? "" : "s"} needed</small>` : ""}
@@ -79,7 +80,7 @@ export function card(p, { e, i, preview, byline, save, feedback }) {
     </div></div>`;
 }
 function btnOpen(p, i) {
-  return `<button data-a="open">${p.sample ? "Try it" : p.mine ? "View dashboard" : "View project"} ${i("arrow-up-right")}</button>`;
+  return `<button data-a="open">${p.sample ? "Try it" : p.mine || p.maintaining ? "View dashboard" : "View project"} ${i("arrow-up-right")}</button>`;
 }
 
 // A first-party cover avoids showing a screenshot of the board inside itself.

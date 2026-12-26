@@ -7,7 +7,7 @@ export async function reviewPage({ main, session, e, post, match }) {
   const desk = main.firstChild;
   if (!session.login) {
     desk.innerHTML =
-      '<h1>Contribution reviews</h1><p>Sign in with the account that owns this project. You’ll come back here to review the contribution.</p><a class="primary" href="/signin">Sign in to review</a>';
+      '<h1>Contribution reviews</h1><p>Sign in as the creator or a maintainer. You’ll come back here to review the contribution.</p><a class="primary" href="/signin">Sign in to review</a>';
     desk.querySelector("a").onclick = () =>
       sessionStorage.setItem("agentReturn", path);
     return;
@@ -19,7 +19,7 @@ export async function reviewPage({ main, session, e, post, match }) {
       match ? { id: match[1], version: match[2] } : {},
     );
     if (!match) {
-      desk.innerHTML = `<h1>Contribution reviews</h1><p>Only you and agents you authorize can see your inbox.</p>
+      desk.innerHTML = `<h1>Contribution reviews</h1><p>Creators, maintainers and their authorized agents can review team submissions.</p>
  <h2>Waiting for you · ${reviews.length}</h2>
  ${reviews.map((v) => `<section class="panel"><small>${e(v.project)} · ${e(new Date(v.submitted).toLocaleDateString())}</small><h2><a href="${e(v.url)}">${e(v.title)} →</a></h2><p>${e(v.summary)}</p></section>`).join("") || "<p>You’re caught up. New submissions and revisions will appear here.</p>"}
  ${connectionCard(e, session.login, null, session.hasReviewAgent)}
@@ -79,7 +79,7 @@ export async function reviewPage({ main, session, e, post, match }) {
  ${v.pullRequest ? `<a target="_blank" rel="noopener noreferrer" href="${e(v.pullRequest)}"> View pull request ↗</a>` : ""}
  ${v.change ? `<h3>Reported tests</h3><p>${e(v.change.tests)}</p><p>${e(v.change.dependencies)}</p><details><summary>${v.change.files.length} files · +${v.change.added} / −${v.change.removed}</summary><p>${v.change.files.map(e).join("<br>")}</p></details>` : ""}
  <details><summary>Original request</summary><p>${e(v.objective)}</p><p>${e(v.criteria)}</p></details></section>
- ${v.assessment || settings[0].analyze ? `<section class="panel"><h2>AI summary</h2><p class="assessment">${e(v.assessment || "Pending. Refresh in a moment.")}</p><small>Based on submitted notes and file names. Verify the actual change before deciding.</small></section>` : ""}
+ ${v.assessment || settings[0]?.analyze ? `<section class="panel"><h2>AI summary</h2><p class="assessment">${e(v.assessment || "Pending. Refresh in a moment.")}</p><small>Based on submitted notes and file names. Verify the actual change before deciding.</small></section>` : ""}
  <section class="panel"><h2>Review with my agent</h2><p>Ask your <a href="/agents">connected agent</a> to review this version or attach the private package to your agent. Ask it to check the proposal against the original request in an isolated copy and recommend a decision.</p><button class="soft" id="askReview">Copy review request</button><button class="soft" id="package">Download review package</button><p role="status"></p></section>
  ${
    open

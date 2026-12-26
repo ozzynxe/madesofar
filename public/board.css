@@ -2200,3 +2200,50 @@ dialog:has(.projectShare) {
 .impactCard .mission {
   margin: 16px 0 0;
 }
+.teamInvite {
+  padding: 20px;
+  margin: 20px 0;
+  border-radius: 12px;
+  border: 2px solid #222;
+  background: #fff2a4;
+}
+.teamInvite,
+.teamRow,
+.teamLine,
+.teamHistory {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.teamRow,
+.teamHistory li {
+  margin: 12px 0;
+  border-top: 1px solid #dedde3;
+  padding-top: 12px;
+}
+.teamHistory ol {
+  padding: 0;
+  list-style: none;
+}
+.ownershipTools .teamReports input {
+  display: inline;
+  width: auto;
+}
+.teamLine a,
+.teamInvite a {
+  color: #2245d9;
+}
+.teamRow button,
+.teamInvite button,
+#teamPanel button,
+#teamAgent button {
+  white-space: normal;
+}
+
+.teamInvite button,
+#teamPanel button {
+  margin: 6px 6px 0 0;
+}
+#teamPanel summary,
+#teamAgent summary {
+  margin-bottom: 6px;
+}

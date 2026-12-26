@@ -1,15 +1,31 @@
-export function connectPrompt(handle, project) {
+export function connectPrompt(handle, project, maintaining) {
   return (
     "Connect to my Made So Far account @" +
     handle +
     " using " +
     location.origin +
-    "/agents.md#connect. Show me the approval link and code. After I approve, check " +
+    "/agents.md#connect. " +
+    (maintaining
+      ? "Use the latest connect.mjs with " +
+        handle +
+        ":" +
+        project +
+        ' in place of HANDLE on every command, including start, finish and inbox. For direct API pairing include "project":"' +
+        project +
+        '" in startAgent and stop if the approval screen does not name this project. '
+      : "") +
+    "Show me the approval link and code. After I approve, check " +
     (project ? "project " + project : "my projects") +
     " for submissions and applications. Recommend what to do. Ask before taking any action on my behalf."
   );
 }
-export function connectionCard(e, handle, project, connected = false) {
+export function connectionCard(
+  e,
+  handle,
+  project,
+  connected = false,
+  maintaining = false,
+) {
   if (connected)
     return `<section class="pairCard"><h2>Work with your agent</h2><p>Paste this into an agent you’ve connected. It can check your projects and suggest next steps.</p>
  <button type="button" class="primary copyConnect">Copy request for my agent</button>
@@ -18,7 +34,7 @@ export function connectionCard(e, handle, project, connected = false) {
 
   return `<section class="pairCard"><h2>Connect your agent</h2><p>Paste this message into your coding agent. It will give you a link and a code. Open the link to choose what it can do.</p>
  <button type="button" class="primary copyConnect">Copy message for my agent</button>
- <details><summary>View message</summary><p>${e(connectPrompt(handle, project))}</p></details>
+ <details><summary>View message</summary><p>${e(connectPrompt(handle, project, maintaining))}</p></details>
  <aside>Already connected? Ask your agent “What needs my attention on Made So Far?”</aside></section>`;
 }
 export function bindConnect(root) {
@@ -50,13 +66,13 @@ export async function approveConnection({ main, post, e, session, id }) {
     return;
   }
   try {
-    const { label, expires } = await post("viewAgent", { id });
+    const { label, expires, project } = await post("viewAgent", { id });
     box.innerHTML = `<h2>${e(label)} · @${e(session.login)}</h2>
  <p>Only continue if you started this connection yourself. The agent supplied its name. Never enter a code from a stranger.</p>
  <label>Code from your agent<input type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 digits"></label>
- <fieldset><legend>Access across all your projects for 90 days</legend>
+ <fieldset><legend>${project ? "Only " + e(project.title) + " · " + e(project.id) : "All projects you own"} · 90 days</legend>
  <label><input type="radio" name="mode" value="read" checked> Review only</label><p>Read collaboration boards, private applications, reviews and submitted files.</p>
- <label><input type="radio" name="mode" value="manage"> Review and manage</label><p>Also post and close opportunities, change collaboration settings, approve applicants and send decisions as you. Your agent can do this without another confirmation.</p></fieldset>
+ <label><input type="radio" name="mode" value="manage"> Review and manage</label><p>Also post and close opportunities, ${project ? "" : "change collaboration settings, "} approve applicants and send decisions as you. Your agent can do this without another confirmation.</p></fieldset>
  <p>Neither option allows publishing or deploying apps. Disconnect any time in Agent access.</p>
  <button class="primary" id="approveAgent">Connect for review only</button> <button class="soft" id="cancelAgent">Cancel</button><aside>Code expires at ${e(new Date(expires).toLocaleTimeString())}.</aside><p role="alert"></p>`;
     const mode = () => box.querySelector(":checked").value;
