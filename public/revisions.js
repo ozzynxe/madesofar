@@ -35,7 +35,18 @@ export function comparison(v, e, open) {
   const r = v.recheck;
   if (!r) return "";
   return `<section class="panel recheck"><h2>Revision check</h2><p>${e(r.request)}</p><b>${e(r.patch)} · ${r.testsChanged ? "Test notes changed" : "Test notes unchanged"}</b>
-${r.findings.map((f, i) => `${findings([f], e)}${open ? `<label class="permission"><input type="checkbox" class="resolved" value="${i}" ${v.recommendation?.resolved?.includes(i) ? "checked" : ""}> Verified as resolved</label>` : ""}${r.checks[i].found.length ? `<p>Found in added lines · ${e(r.checks[i].found.join(" · "))}</p>` : ""}${r.checks[i].missing.length ? `<p><b>Missing from added lines · ${e(r.checks[i].missing.join(" · "))}</b></p>` : ""}`).join("")}<aside>These checks compare submitted text. Verify behavior before accepting. If you request more changes, unchecked issues stay open.</aside></section>`;
+  ${r.findings
+    .map((f, i) => {
+      const a = v.recommendation?.assessments?.find((x) => x.index === i);
+      const hints = r.checks[i];
+      return `<div class="finding"><b>${e(f.issue)}</b><p>${e(f.criteria)}</p>
+    ${a ? `<b>Agent assessment · ${e(a.result)}</b><p>${e(a.evidence)}</p>` : "<p>Verify the behavior against this criterion. Equivalent wording can satisfy it.</p>"}
+    ${open ? `<label class="permission"><input type="checkbox" class="resolved" value="${i}" ${v.recommendation?.resolved?.includes(i) ? "checked" : ""}> Verified as resolved</label>` : ""}
+    ${f.expected.length ? `<details><summary>Optional text comparison</summary><p>Found in added lines · ${e(hints.found.join(" · ") || "None")}</p><p>Other requested wording · ${e(hints.missing.join(" · ") || "None")}</p></details>` : ""}</div>`;
+    })
+    .join(
+      "",
+    )}<aside>Text matches alone don’t establish that a fix works. Unchecked issues carry forward when you request more changes.</aside></section>`;
 }
 export function recommendation(r, e) {
   return `${r ? `<h2>${e(r.agent)} recommends · ${suggestions[r.decision]}</h2><p>Private draft. Review and edit before sending.</p>` : "<h2>Your decision</h2>"}<label>Note to the contributor<textarea id="reviewNote" maxlength="1000">${e(r?.note || "")}</textarea></label>

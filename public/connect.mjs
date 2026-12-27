@@ -8,7 +8,7 @@ import {
   unlinkSync,
   renameSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -86,7 +86,7 @@ export async function connect(
     if (!r.ok)
       throw Object.assign(
         Error(result.error || "Request failed (" + r.status + ")"),
-        { status: r.status },
+        { status: r.status, field: result.field },
       );
     return result;
   }
@@ -172,6 +172,7 @@ export async function connect(
                 version: row.version,
                 decision: draft.decision,
                 note: draft.note,
+                assessments: draft.assessments,
                 resolved: draft.resolved,
                 findings: draft.findings,
               },
@@ -193,6 +194,92 @@ export async function connect(
     throw Error("Wrong project for this connection.");
   const board = api + "projects/" + arg + "/collaboration";
   const releases = api + "projects/" + arg + "/releases";
+  if (cmd === "preflight")
+    return call(releases + "?preflight=1", null, key.secret);
+  if (["compare-source", "verify-build"].includes(cmd)) {
+    let raw = "";
+    for await (const part of input) raw += part;
+    const { root, baseline, files } = JSON.parse(raw);
+    if (
+      !Array.isArray(files) ||
+      !files.length ||
+      files.length > 10000 ||
+      !root ||
+      !baseline ||
+      resolve(root) === resolve(baseline)
+    )
+      throw Error(
+        "Provide two separate local directories and a list of relative files.",
+      );
+    const current = await call(releases + "?preflight=1", null, key.secret);
+    const fingerprint = (dir, file) => {
+      if (
+        !lstatSync(dir).isDirectory() ||
+        typeof file !== "string" ||
+        !file ||
+        isAbsolute(file) ||
+        file.includes("\\") ||
+        file
+          .split("/")
+          .some(
+            (part) =>
+              !part ||
+              part === "." ||
+              part === ".." ||
+              part.startsWith(".env") ||
+              part === ".git",
+          )
+      )
+        throw Error(
+          "Use relative source or artifact paths in a clean workspace.",
+        );
+      let path = dir;
+      for (const part of file.split("/")) {
+        path = join(path, part);
+        const stat = lstatSync(path, { throwIfNoEntry: false });
+        if (!stat) return null;
+        if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile()))
+          throw Error("Use regular files only.");
+      }
+      return createHash("sha256").update(readFileSync(path)).digest("hex");
+    };
+    const changed = [],
+      missing = [],
+      manifest = [];
+    for (const file of [...new Set(files)].sort()) {
+      const a = fingerprint(baseline, file),
+        b = fingerprint(root, file);
+      if (!a || !b) missing.push(file);
+      else if (a !== b) changed.push(file);
+      manifest.push([file, a, b]);
+    }
+    const matches = !changed.length && !missing.length;
+    const digest = (i) =>
+      createHash("sha256")
+        .update(JSON.stringify(manifest.map((x) => [x[0], x[i]])))
+        .digest("hex");
+    const result = {
+      base: current.base,
+      matches,
+      compared: manifest.length,
+      changed,
+      missing,
+      baselineDigest: digest(1),
+      workingDigest: digest(2),
+    };
+    if (cmd === "verify-build")
+      result.evidence = matches
+        ? "Matched " +
+          manifest.length +
+          " supplied deployment files to the production build. SHA-256 manifest " +
+          result.workingDigest
+        : "Deployment files differ or are missing. Investigate before confirming.";
+    else
+      result.warning = matches
+        ? null
+        : "Working source differs from the baseline. Preserve changes and retest before integrating.";
+    return result;
+  }
   if (cmd === "releases") return call(releases, null, key.secret);
   if (["release", "check-patch", "stage-release"].includes(cmd)) {
     let text = "";
@@ -260,6 +347,12 @@ export async function connect(
       version: item.version,
       clean: check.status === 0,
       baseChanged: item.originalBase !== inbox.base,
+      warnings: inbox.drift.warnings,
+      lastDeployed: inbox.drift.lastDeployed,
+      workingRevision: data.workingRevision,
+      workingCopyChanged: data.workingRevision
+        ? data.workingRevision !== (data.baselineDigest || inbox.base)
+        : null,
       files: item.files,
       diagnostic: check.stderr.slice(0, 1000),
     };

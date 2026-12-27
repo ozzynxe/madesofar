@@ -63,20 +63,44 @@ export function agentPage({ main, me, signIn, post, e, i, dialog }) {
           .map(
             (
               k,
-            ) => `<section class="keyRow"><div><b>${e(k.label)}</b><aside>${k.project ? "Maintainer · " + e(k.project) + " · " : ""}Expires ${e(new Date(k.expires).toLocaleDateString())} ${k.permissions.includes("tests:request") ? " · " + k.remaining + " credits left on key" : ""}</aside>
- ${k.permissions.map((p) => `<small>${e(k.project && p === "collaboration:manage" ? "Manage tasks and review other contributors’ work" : permissions[p] || p)}</small>`).join(" ")}</div><button class="soft" aria-label="Revoke ${e(k.label)}" data-key="${k.id}">Revoke</button></section>`,
+            ) => `<section class="keyRow" id="release-${k.id}"><div><b>${e(k.label)}</b><aside>${k.project ? "Maintainer · " + e(k.project) + " · " : ""}Expires ${e(new Date(k.expires).toLocaleDateString())} ${k.permissions.includes("tests:request") ? " · " + k.remaining + " credits left on key" : ""}</aside>
+ ${k.permissions.map((p) => `<small>${e(k.project && p === "collaboration:manage" ? "Manage tasks and review other contributors’ work" : permissions[p] || p)}</small>`).join(" ")}
+${!k.project && k.permissions.includes("collaboration:read") && (!k.permissions.includes("release:prepare") || !k.permissions.includes("source:stage")) ? `<p>Allow this connection to prepare releases, report deployment checks and stage private source ZIPs across projects you own. You control confirmation and publication.</p><button class="soft" data-upgrade="${k.id}">Enable release preparation</button>` : ""}</div><button class="soft" aria-label="Revoke ${e(k.label)}" data-key="${k.id}">Revoke</button></section>`,
           )
           .join("") || "<aside>No agents connected</aside>";
+      if (/^#release-[a-f0-9-]{36}$/.test(location.hash))
+        list.querySelector(location.hash)?.scrollIntoView({ block: "center" });
     } catch (err) {
       list.textContent = err.message;
     }
   }
   list.onclick = async (ev) => {
+    const upgrade = ev.target.closest("[data-upgrade]");
+    if (upgrade) {
+      if (
+        !confirm(
+          "Enable release preparation and private source uploads on this connection for all projects you own? Existing permissions and expiry stay the same.",
+        )
+      )
+        return;
+      try {
+        await post("enableRelease", {
+          keyId: upgrade.dataset.upgrade,
+          confirm: true,
+        });
+        await refresh();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
     const b = ev.target.closest("[data-key]");
     if (!b || !confirm("Disconnect this agent immediately?")) return;
     try {
       await post("revokeKey", { keyId: b.dataset.key });
       await refresh();
+      if (/^#release-[a-f0-9-]{36}$/.test(location.hash))
+        list.querySelector(location.hash)?.scrollIntoView({ block: "center" });
     } catch (err) {
       list.textContent = err.message;
     }

@@ -951,7 +951,9 @@ export const server = createServer(async (req, res) => {
         send,
       });
     }
-    if (["listKeys", "createKey", "revokeKey"].includes(action)) {
+    if (
+      ["listKeys", "createKey", "revokeKey", "enableRelease"].includes(action)
+    ) {
       if (req.headers.origin !== base)
         return send({ error: "Use the Agent access page." }, 403);
       return agent.manage({ owner: session?.owner, body, send });
@@ -1486,9 +1488,10 @@ export const server = createServer(async (req, res) => {
     } else return send({}, 403);
     send({ ok: true });
   } catch (e) {
-    if (e.sourceStatus) return send({ error: e.message }, e.sourceStatus);
+    if (e.sourceStatus)
+      return send({ error: e.message, field: e.field }, e.sourceStatus);
     if (e.collaborationError)
-      return send({ error: e.message }, e.collaborationError);
+      return send({ error: e.message, field: e.field }, e.collaborationError);
     if (e.code == "ENOENT") return send({}, 404);
     send({ error: "Check the URL and form fields and try again." }, 400);
   }

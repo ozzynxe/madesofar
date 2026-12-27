@@ -303,7 +303,10 @@ async function post(action, data = {}) {
     body: JSON.stringify({ ...data, action }),
   });
   const v = await res.json();
-  if (!res.ok) throw Error(v.error || "Unable to save changes");
+  if (!res.ok)
+    throw Object.assign(Error(v.error || "Unable to save changes"), {
+      field: v.field,
+    });
   return v;
 }
 async function load() {

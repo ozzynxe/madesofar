@@ -170,6 +170,26 @@ export function agents({
           permissions: JSON.parse(k.permissions),
         })),
       });
+    if (body.action === "enableRelease") {
+      const k = keys.find((k) => k.id === body.keyId);
+      if (
+        !k ||
+        body.confirm !== true ||
+        sql("select 1 from teamKeys where keyId=?", k.id).length
+      )
+        return send({ error: "Choose an active personal connection." }, 403);
+      const grants = JSON.parse(k.permissions);
+      if (!grants.includes("collaboration:read"))
+        return send({ error: "Use a personal collaboration connection." }, 403);
+      const next = [...new Set([...grants, "release:prepare", "source:stage"])];
+      run(
+        "update agentKeys set permissions=? where owner=? and id=?",
+        JSON.stringify(next),
+        owner,
+        k.id,
+      );
+      return send({ permissions: next });
+    }
     if (body.action === "revokeKey") {
       if (!keys.some((k) => k.id === body.keyId)) return send({}, 404);
       social.atomic(() => {
@@ -298,6 +318,45 @@ export function agents({
     );
     if (releasePath) {
       const projectId = releasePath[1];
+      if (method === "GET" && url.searchParams.has("preflight")) {
+        if (!permissions.includes("collaboration:read"))
+          return send(
+            { error: "Connect for collaboration review first." },
+            403,
+          );
+        const missing = ["release:prepare", "source:stage"].filter(
+          (x) => !permissions.includes(x),
+        );
+        const data = releases.read(projectId, owner);
+        const draft = data.releases.find((r) => !r.live);
+        return send({
+          id: projectId,
+          title: data.title,
+          base: data.base,
+          provider: data.source?.provider,
+          drift: data.drift,
+          pendingReviews: reviews
+            .inbox(owner, projectId)
+            .map((v) => ({ version: v.version, url: v.url })),
+          accepted: data.items
+            .filter((x) => x.state !== "live")
+            .map(({ version, title, state, originalBase, files }) => ({
+              version,
+              title,
+              state,
+              originalBase,
+              files,
+            })),
+          draft: draft?.release,
+          missing,
+          ready: !missing.length,
+          upgradeUrl: missing.length
+            ? base + "/agents#release-" + key.id
+            : undefined,
+          reviewUrl: base + "/p/" + projectId + "/releases",
+          requirements: data.source?.readiness || null,
+        });
+      }
       if (
         !permissions.includes("collaboration:read") ||
         !permissions.includes("release:prepare")
@@ -309,14 +368,18 @@ export function agents({
       if (method === "GET") {
         const data = releases.read(projectId, owner);
         data.releases = data.releases.map(
-          ({ upload, files, warnings, evidence, ...info }) => info,
+          ({ upload, files, warnings, evidence, report, ...info }) => ({
+            ...info,
+            reportStamp: report?.stamp || "",
+            deployedRevision: report?.deployedRevision,
+          }),
         );
         return send(data);
       }
       if (
         method !== "POST" ||
         (body.op === "stage" && !permissions.includes("source:stage")) ||
-        !["draft", "stage", "integration"].includes(body.op)
+        !["draft", "stage", "integration", "report"].includes(body.op)
       )
         return send(
           {

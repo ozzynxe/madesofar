@@ -293,6 +293,13 @@ try {
       assert.equal(current.patch, revised);
       assert.equal(review.recheck.request, note);
       return {
+        assessments: [
+          {
+            index: 0,
+            result: "met",
+            evidence: "Verified that both roles remain distinct when reversed.",
+          },
+        ],
         decision: "accepted",
         note: "Both drafts are now distinct. Thank you!",
       };
@@ -301,7 +308,8 @@ try {
   assert.equal(events.at(-1).event, "re-review");
   await goto(creator, path + "/reviews/" + next.version);
   await creator.waitForSelector(".recheck");
-  assert.match(await creator.innerText(".recheck"), /Found in added lines/);
+  assert.match(await creator.innerText(".recheck"), /Optional text comparison/);
+  assert.match(await creator.innerText(".recheck"), /Agent assessment · met/);
   await creator.click("#decision button.primary");
   await creator.getByText("Decision recorded").waitFor();
   await goto(worker, path + "/revisions/" + version);

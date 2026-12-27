@@ -2332,3 +2332,76 @@ dialog:has(.projectShare) {
 .finding p {
   white-space: pre-wrap;
 }
+
+.keyRow:target {
+  outline: 3px solid #2444ec;
+  scroll-margin: 120px;
+}
+.releaseSteps {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  gap: 6px;
+  margin: 18px 0;
+}
+.releaseSteps li {
+  font-weight: 650;
+  padding: 7px 12px;
+  border-radius: 7px;
+  background: #eeeae2;
+  color: #524b46;
+}
+.releaseSteps .done {
+  background: #dbf4e3;
+  color: #226343;
+}
+.releaseSteps .now {
+  background: #2444ec;
+  color: white;
+}
+.releases .drift {
+  background: #fff2b0;
+  border-left: 4px solid #bd790b;
+  padding: 12px;
+}
+.releases .versionInfo,
+.releases .acceptedWork {
+  overflow-wrap: anywhere;
+}
+.releases .acceptedWork {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.releases .facts {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) 2fr;
+  gap: 10px;
+}
+.releases .facts dd {
+  margin: 0;
+  font-weight: 650;
+  min-width: 0;
+}
+.releaseField [maxlength] {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+.releaseField small {
+  font-weight: 500;
+  color: #575369;
+}
+.releaseField [aria-invalid="true"] {
+  border: 2px solid #af361d;
+}
+.releases [role="alert"] {
+  color: #a73516;
+  margin-left: 10px;
+}
+.releases .permission {
+  line-height: 1.55;
+}
+.releases h3 {
+  margin-top: 22px;
+}

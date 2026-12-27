@@ -271,8 +271,11 @@ export function collaboration({
     delegate = true,
     agentLabel = "",
   ) {
-    const fail = (message, status = 400) => {
-      throw Object.assign(Error(message), { collaborationError: status });
+    const fail = (message, status = 400, field) => {
+      throw Object.assign(Error(message), {
+        collaborationError: status,
+        field,
+      });
     };
     if (!actor || !handle(actor)) fail("Sign in to collaborate.", 401);
     if (!social.access.allowed(actor, "collaboration"))
@@ -285,7 +288,13 @@ export function collaboration({
     const field = (k, max, optional = false) => {
       const v = body[k] ?? "";
       if (typeof v !== "string" || v.length > max || (!optional && !v.trim()))
-        fail("Check " + k + " (up to " + max + " characters).");
+        fail(
+          typeof v === "string" && v.length > max
+            ? k + " must be at most " + max + " characters."
+            : "Please enter " + k + ".",
+          400,
+          k,
+        );
       return v.trim();
     };
     const requireState = (ok) => {
@@ -722,8 +731,40 @@ export function collaboration({
       if (op === "recommend") {
         if (!agentLabel) deny();
         requireState((body.replace || "") === (v.recommendation?.stamp || ""));
+        const assessments = body.assessments ?? [];
+        if (
+          !Array.isArray(assessments) ||
+          assessments.length > prior.length ||
+          new Set(assessments.map((a) => a?.index)).size !== assessments.length
+        )
+          fail("Use one result per prior criterion.", 400, "assessments");
+        const evaluated = assessments.map((a) => {
+          if (
+            !Number.isInteger(a?.index) ||
+            !prior[a.index] ||
+            !["met", "unmet", "uncertain"].includes(a.result) ||
+            !valid(a.evidence, 600)
+          )
+            fail(
+              "Provide a valid criterion, result and supporting evidence.",
+              400,
+              "assessments",
+            );
+          if (a.result !== "met" && resolved.includes(a.index))
+            fail(
+              "A finding needs passing evidence to be marked resolved.",
+              400,
+              "resolved",
+            );
+          return {
+            index: a.index,
+            result: a.result,
+            evidence: a.evidence.trim(),
+          };
+        });
         const stamp = randomUUID();
         v.recommendation = {
+          assessments: evaluated,
           decision,
           note,
           resolved,

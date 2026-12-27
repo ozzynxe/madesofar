@@ -235,7 +235,21 @@ try {
     await creator.click("#approveAgent");
     await creator.getByText("Approved for", { exact: false }).waitFor();
     await cli("finish", null, null, "maker");
-    if (!prepare) await assert.rejects(agent("releases"), { status: 403 });
+    if (!prepare) {
+      await assert.rejects(agent("releases"), { status: 403 });
+      const pre = await agent("preflight");
+      assert.equal(pre.ready, false);
+      const target = new URL(pre.upgradeUrl);
+      await deny(teammate, "enableRelease", {
+        keyId: target.hash.slice(9),
+        confirm: true,
+      });
+      await goto(creator, target.pathname + target.hash);
+      creator.once("dialog", (d) => d.accept());
+      await creator.click("[data-upgrade]");
+      await creator.waitForSelector("[data-upgrade]", { state: "detached" });
+      assert((await agent("preflight")).ready);
+    }
   }
   await goto(creator, "/");
   await creator.click(".bell");
@@ -327,6 +341,21 @@ try {
   };
   await assert.rejects(agent("release", live), { status: 403 });
   await deny(teammate, "release", live);
+  const report = {
+    op: "report",
+    base: source.revision,
+    release,
+    workingRevision: source.revision,
+    deployedRevision: "isolated build",
+    adjustments: "Reviewed the title and note together.",
+    tests: "Verified title in a browser",
+    build: "passed",
+    styles: "not-applicable",
+    evidence: "Local browser check. ".repeat(20).trim(),
+  };
+  const { reportStamp } = await agent("release", report);
+  assert(reportStamp);
+  await assert.rejects(agent("release", report), { status: 409 });
   const { revision } = await agent("stage-release", {
     release,
     zip,
@@ -368,7 +397,16 @@ try {
       (x) => x.id === id,
     ).source;
   assert.equal((await current()).revision, source.revision);
-  await creator.fill(".releaseGroup input[maxlength]", live.evidence);
+  assert.equal(
+    await creator.inputValue(".releaseGroup [name=evidence]"),
+    report.evidence,
+  );
+  await creator.fill(".releaseGroup [name=evidence]", " ");
+  await click("live");
+  assert(
+    await creator.locator("[name=evidence][aria-invalid=true]").isVisible(),
+  );
+  await creator.fill(".releaseGroup [name=evidence]", live.evidence);
   await creator.check(".confirmLive");
   await click("live");
   await creator.waitForSelector(".approveSource");

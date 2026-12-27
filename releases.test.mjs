@@ -146,3 +146,70 @@ test("Live confirmation is separate from agents, ZIP approval and notifications"
   assert.equal(saved[0][5], true);
   assert.throws(() => submit("publishSource", candidate));
 });
+test("Deployment reports, stale confirmation and exact source approval", (t) => {
+  const { submit, integrate, draft, sql, saved } = fixture(t);
+  const { release } = draft(integrate().stamp);
+  const report = {
+    op: "report",
+    release,
+    workingRevision: "prod-1",
+    deployedRevision: "prod-2",
+    adjustments: "Fix style conflict",
+    tests: "Combined tests",
+    styles: "failed",
+    build: "passed",
+    evidence: "Live asset check ".repeat(28).trim(),
+    rollback: "prod-1",
+  };
+  assert.throws(() => submit("report", { ...report, evidence: " " }), {
+    sourceStatus: 400,
+    field: "evidence",
+  });
+  assert.throws(
+    () => submit("report", { ...report, tests: "x".repeat(1601) }),
+    { sourceStatus: 400, field: "tests" },
+  );
+  const initial = submit("report", report, "creator", "Agent");
+  const live = {
+    ...initial,
+    release,
+    confirm: true,
+    evidence: report.evidence,
+  };
+  assert.throws(() => submit("live", live), /failed production/);
+  const second = submit("report", {
+    ...report,
+    ...initial,
+    styles: "untested",
+  });
+  assert.throws(() => submit("live", live), /changed/);
+  assert.throws(() => submit("live", { ...live, ...second }), {
+    field: "acceptGaps",
+  });
+  const final = submit("report", { ...report, ...second, styles: "passed" });
+  const candidate = { release, upload: "zip", revision: "zip" };
+  submit("stage", candidate);
+  const combined = { ...live, ...final, ...candidate, publishSource: true };
+  assert.throws(() => submit("live", combined));
+  assert.throws(() =>
+    submit("live", { ...combined, sourceApproved: true, revision: "stale" }),
+  );
+  assert.equal(sql("select * from projectUpdates").length, 0);
+  assert.equal(saved.length, 0);
+  const out = submit("live", {
+    ...combined,
+    sourceApproved: true,
+    title: "New title",
+    notes: "Updated notes",
+  });
+  assert.equal(out.revision, "zip");
+  assert.equal(saved.length, 1);
+  assert.equal(
+    sql("select message from projectUpdates")[0].message,
+    "New title\nUpdated notes",
+  );
+  const state = submit("view");
+  assert.equal(state.drift.lastDeployed, "prod-2");
+  assert.equal(state.releases[0].report.adjustments, report.adjustments);
+  assert.throws(() => submit("report", { ...report, ...final }));
+});

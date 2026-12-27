@@ -98,7 +98,7 @@ export async function reviewPage({ main, session, e, post, match }) {
         v.url +
         ". Follow " +
         location.origin +
-        "/agents.md#creator-reviews. Verify the exact version, inspect the submission in isolation and check the prior findings and test evidence on any revision. Follow /agents.md#revision-workflow to save a private recommendation with editable findings if authorized. Do not send a decision.";
+        "/agents.md#creator-reviews. Verify the exact version, inspect the submission in isolation and evaluate each prior criterion behaviorally on revisions. Include assessments with index, result (met, unmet or uncertain) and evidence. Accept equivalent wording when the behavior passes. Follow /agents.md#revision-workflow to save a private recommendation with editable findings if authorized. Do not send a decision.";
       try {
         await navigator.clipboard.writeText(request);
         b.textContent = "Copied · Paste into your agent";
